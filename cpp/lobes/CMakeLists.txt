@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 #------------------------------------------------------------------------------
-if(DOWNLOAD_LOBES OR BUILD_TESTING)
-  # Download the LOBES coefficient files if DOWNLOAD_LOBES=On, leads to a relatively small amount of overhead
-  # in make command, even if the coefficient files have been dowloaded. Because the unit tests require
-  # DOWNLOAD_LOBES, this is also enabled when BUILD_TESTING is on.
+if(DOWNLOAD_LOBES)
+  # Download the LOBES coefficient files if DOWNLOAD_LOBES=On.
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/coeffs/lobes)
   add_custom_target(
     download_lobes_coefficients
@@ -16,11 +14,29 @@ if(DOWNLOAD_LOBES OR BUILD_TESTING)
   add_dependencies(everybeam download_lobes_coefficients)
 endif()
 
+if(NOT DOWNLOAD_LOBES
+   AND BUILD_TESTING
+   AND NOT "$ENV{CI}")
+  # Download only the LOBES coefficient files related to unit tests if
+  # DOWNLOAD_LOBES=Off and BUILD_TESTING=On.
+  # On CI, never (re)download coefficient files, since they're already in
+  # the base docker images.
+  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/coeffs/lobes)
+  add_custom_target(
+    download_lobes_coefficients_testing
+    COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_lobes_coeffs_testing.sh
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/coeffs/lobes)
+
+  #Execute downloading of LOBEs coefficients here
+  add_dependencies(everybeam download_lobes_coefficients_testing)
+endif()
+
 # install coefficients
-message("install lobes coefficients in: " ${EVERYBEAM_FULL_DATADIR}/lobes)
+message("Install LOBES coefficients in: ${EVERYBEAM_INSTALL_DATADIR}/lobes")
 install(
   DIRECTORY "${CMAKE_BINARY_DIR}/coeffs/lobes"
-  DESTINATION ${EVERYBEAM_DATADIR}
+  COMPONENT data-files
+  DESTINATION ${EVERYBEAM_INSTALL_DATADIR}
   FILES_MATCHING
   PATTERN "LOBES_*")
 

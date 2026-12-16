@@ -58,15 +58,8 @@ BOOST_AUTO_TEST_CASE(concatenated_input_syntax) {
   std::string s;
 
   SerialIStream istr(std::move(ostr));
-  istr.Bool(b)
-      .UInt8(u8)
-      .UInt16(u16)
-      .UInt32(u32)
-      .UInt64(u64)
-      .Float(f)
-      .Double(d)
-      .LDouble(ld)
-      .String(s);
+  istr.Bool(b).UInt8(u8).UInt16(u16).UInt32(u32).UInt64(u64).Float(f).Double(d).LDouble(ld).String(
+      s);
 
   BOOST_CHECK_EQUAL(b, true);
   BOOST_CHECK_EQUAL(u8, 80u);
@@ -88,12 +81,7 @@ BOOST_AUTO_TEST_CASE(vector) {
   const std::vector<std::complex<float>> cf_b{{1, 1}, {-2, -2}, {3, 3}};
 
   SerialOStream ostr;
-  ostr.Vector(int32_a)
-      .Vector(int32_b)
-      .Vector(uint64_a)
-      .Vector(uint64_b)
-      .Vector(cf_a)
-      .Vector(cf_b);
+  ostr.Vector(int32_a).Vector(int32_b).Vector(uint64_a).Vector(uint64_b).Vector(cf_a).Vector(cf_b);
 
   SerialIStream istr(std::move(ostr));
 
@@ -107,31 +95,25 @@ BOOST_AUTO_TEST_CASE(vector) {
       .Vector(out_cf_a)
       .Vector(out_cf_b);
   BOOST_CHECK(out_int32_a.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(int32_b.begin(), int32_b.end(),
-                                out_int32_b.begin(), out_int32_b.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(int32_b.begin(), int32_b.end(), out_int32_b.begin(),
+                                out_int32_b.end());
   BOOST_CHECK(out_uint64_a.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(uint64_b.begin(), uint64_b.end(),
-                                out_uint64_b.begin(), out_uint64_b.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(uint64_b.begin(), uint64_b.end(), out_uint64_b.begin(),
+                                out_uint64_b.end());
   BOOST_CHECK(out_cf_a.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(cf_b.begin(), cf_b.end(), out_cf_b.begin(),
-                                out_cf_b.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(cf_b.begin(), cf_b.end(), out_cf_b.begin(), out_cf_b.end());
 }
 
 BOOST_AUTO_TEST_CASE(vector64) {
   const std::vector<std::int8_t> int8_a;
-  const std::vector<std::int8_t> int8_b{
-      0, std::numeric_limits<std::int8_t>::min(),
-      std::numeric_limits<std::int8_t>::max()};
+  const std::vector<std::int8_t> int8_b{0, std::numeric_limits<std::int8_t>::min(),
+                                        std::numeric_limits<std::int8_t>::max()};
   const std::vector<std::int64_t> int64_a;
-  const std::vector<std::int64_t> int64_b{
-      0, std::numeric_limits<std::int64_t>::min(),
-      std::numeric_limits<std::int64_t>::max()};
+  const std::vector<std::int64_t> int64_b{0, std::numeric_limits<std::int64_t>::min(),
+                                          std::numeric_limits<std::int64_t>::max()};
 
   SerialOStream ostr;
-  ostr.VectorUInt64(int8_a)
-      .VectorUInt64(int8_b)
-      .VectorUInt64(int64_a)
-      .VectorUInt64(int64_b);
+  ostr.VectorUInt64(int8_a).VectorUInt64(int8_b).VectorUInt64(int64_a).VectorUInt64(int64_b);
 
   SerialIStream istr(std::move(ostr));
 
@@ -143,11 +125,10 @@ BOOST_AUTO_TEST_CASE(vector64) {
       .VectorUInt64(out_int64_b);
 
   BOOST_CHECK(out_int8_a.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(int8_b.begin(), int8_b.end(),
-                                out_int8_b.begin(), out_int8_b.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(int8_b.begin(), int8_b.end(), out_int8_b.begin(), out_int8_b.end());
   BOOST_CHECK(out_int64_a.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(int64_b.begin(), int64_b.end(),
-                                out_int64_b.begin(), out_int64_b.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(int64_b.begin(), int64_b.end(), out_int64_b.begin(),
+                                out_int64_b.end());
 }
 
 struct Serializable {
@@ -179,10 +160,7 @@ BOOST_AUTO_TEST_CASE(pointer) {
   std::shared_ptr<Serializable> out_shared;
   std::unique_ptr<Serializable> out_unique_empty;
   std::unique_ptr<Serializable> out_unique;
-  istr.Ptr(out_shared_empty)
-      .Ptr(out_shared)
-      .Ptr(out_unique_empty)
-      .Ptr(out_unique);
+  istr.Ptr(out_shared_empty).Ptr(out_shared).Ptr(out_unique_empty).Ptr(out_unique);
   BOOST_CHECK(!out_shared_empty);
   BOOST_CHECK(!out_unique_empty);
   BOOST_REQUIRE(out_shared);
@@ -198,12 +176,11 @@ struct UnserializeViaConstructor {
   // via its constructor instead of via an Unserialize function.
   // Similarly to the Serializable struct, it stores received arguments.
   UnserializeViaConstructor() = default;
-  explicit UnserializeViaConstructor(SerialIStream& stream)
-      : istream(&stream) {}
-  void Serialize(SerialOStream& stream) { ostream = &stream; }
+  explicit UnserializeViaConstructor(SerialIStream& stream) : istream(&stream) {}
+  void Serialize(SerialOStream& stream) const { ostream = &stream; }
 
   SerialIStream* istream = nullptr;
-  SerialOStream* ostream = nullptr;
+  mutable SerialOStream* ostream = nullptr;  // mutable is for testing purposes.
 };
 
 BOOST_AUTO_TEST_CASE(pointer_via_constructor) {
@@ -229,9 +206,7 @@ struct TestObject {
   void Serialize(SerialOStream& stream) const { stream.UInt64(a).UInt64(b); }
   void Unserialize(SerialIStream& stream) { stream.UInt64(a).UInt64(b); }
   // The Boost checks require operator== and operator!= to be implemented.
-  bool operator==(const TestObject& rhs) const {
-    return a == rhs.a && b == rhs.b;
-  }
+  bool operator==(const TestObject& rhs) const { return a == rhs.a && b == rhs.b; }
   bool operator!=(const TestObject& rhs) const { return !operator==(rhs); }
 };
 void operator<<(std::ostream& str, const TestObject& obj) {
@@ -252,12 +227,14 @@ BOOST_AUTO_TEST_CASE(object) {
 BOOST_AUTO_TEST_CASE(object_vector) {
   const std::vector<TestObject> empty;
   const std::vector<TestObject> filled{{13, 37}, {0, 42}};
+  std::vector<UnserializeViaConstructor> via_constructor(4);
 
   SerialOStream ostr;
   ostr.ObjectVector(empty)
       .ObjectVector(filled)
       .ObjectVector(empty)
-      .ObjectVector(filled);
+      .ObjectVector(filled)
+      .ObjectVector(via_constructor);
 
   SerialIStream istr(std::move(ostr));
 
@@ -265,17 +242,28 @@ BOOST_AUTO_TEST_CASE(object_vector) {
   std::vector<TestObject> out_empty2;
   std::vector<TestObject> out_filled1;
   std::vector<TestObject> out_filled2;
+  std::vector<UnserializeViaConstructor> out_via_constructor;
   istr.ObjectVector(out_empty1)
       .ObjectVector(out_filled1)
       .ObjectVector(out_empty2)
-      .ObjectVector(out_filled2);
+      .ObjectVector(out_filled2)
+      .ObjectVector(out_via_constructor);
 
   BOOST_CHECK(out_empty1.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(filled.begin(), filled.end(),
-                                out_filled1.begin(), out_filled1.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(filled.begin(), filled.end(), out_filled1.begin(),
+                                out_filled1.end());
   BOOST_CHECK(out_empty2.empty());
-  BOOST_CHECK_EQUAL_COLLECTIONS(filled.begin(), filled.end(),
-                                out_filled2.begin(), out_filled2.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(filled.begin(), filled.end(), out_filled2.begin(),
+                                out_filled2.end());
+  BOOST_CHECK_EQUAL(out_via_constructor.size(), via_constructor.size());
+  for (const UnserializeViaConstructor& element : via_constructor) {
+    BOOST_CHECK_EQUAL(element.istream, nullptr);
+    BOOST_CHECK_EQUAL(element.ostream, &ostr);
+  }
+  for (const UnserializeViaConstructor& element : out_via_constructor) {
+    BOOST_CHECK_EQUAL(element.istream, &istr);
+    BOOST_CHECK_EQUAL(element.ostream, nullptr);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

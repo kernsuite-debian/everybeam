@@ -42,9 +42,6 @@
 
 using casacore::ArrayMeasColumn;
 using casacore::ArrayQuantColumn;
-using casacore::Bool;
-using casacore::Double;
-using casacore::Int;
 using casacore::Matrix;
 using casacore::MDirection;
 using casacore::MeasurementSet;
@@ -55,28 +52,16 @@ using casacore::ROArrayColumn;
 using casacore::ROMSAntennaColumns;
 using casacore::ROScalarColumn;
 using casacore::ROScalarMeasColumn;
-using casacore::String;
 using casacore::Table;
 
 namespace everybeam {
 namespace {
 using TileConfig = std::array<vector3r_t, 16>;
 
-constexpr Antenna::CoordinateSystem::Axes oskar_antenna_orientation = {
-    {
-        1.0,
-        0.0,
-        0.0,
-    },
-    {
-        0.0,
-        1.0,
-        0.0,
-    },
-    {0.0, 0.0, 1.0},
-};
+constexpr StationCoordinateSystem::Axes oskar_antenna_orientation =
+    StationCoordinateSystem::kIdentityAxes;
 
-constexpr Antenna::CoordinateSystem::Axes lofar_antenna_orientation = {
+constexpr StationCoordinateSystem::Axes lofar_antenna_orientation = {
     {
         -M_SQRT1_2,
         -M_SQRT1_2,
@@ -91,7 +76,7 @@ constexpr Antenna::CoordinateSystem::Axes lofar_antenna_orientation = {
 };
 
 TileConfig ReadTileConfig(const Table& table, unsigned int row) {
-  ArrayQuantColumn<Double> c_tile_offset(table, "TILE_ELEMENT_OFFSET", "m");
+  ArrayQuantColumn<double> c_tile_offset(table, "TILE_ELEMENT_OFFSET", "m");
 
   // Read tile configuration for HBA antenna fields, assert validity of aips
   // offset.
@@ -109,7 +94,7 @@ TileConfig ReadTileConfig(const Table& table, unsigned int row) {
 }
 
 void TransformToFieldCoordinates(TileConfig& config,
-                                 const Antenna::CoordinateSystem::Axes& axes) {
+                                 const StationCoordinateSystem::Axes& axes) {
   for (auto& val : config) {
     const vector3r_t position = val;
     val[0] = dot(position, axes.p);
@@ -119,7 +104,7 @@ void TransformToFieldCoordinates(TileConfig& config,
 }
 
 vector3r_t TransformToFieldCoordinates(
-    const vector3r_t& position, const Antenna::CoordinateSystem::Axes& axes) {
+    const vector3r_t& position, const StationCoordinateSystem::Axes& axes) {
   const vector3r_t result{dot(position, axes.p), dot(position, axes.q),
                           dot(position, axes.r)};
   return result;
@@ -133,13 +118,11 @@ std::shared_ptr<BeamFormer> MakeTile(const vector3r_t& position,
   for (unsigned int id = 0; id < tile_config.size(); id++) {
     vector3r_t antenna_position = tile_config[id];
 
-    Antenna::CoordinateSystem antenna_coordinate_system;
+    StationCoordinateSystem antenna_coordinate_system;
     antenna_coordinate_system.origin = antenna_position;
     antenna_coordinate_system.axes = lofar_antenna_orientation;
 
-    std::shared_ptr<Antenna> antenna =
-        std::make_shared<Element>(antenna_coordinate_system, id);
-    tile->AddAntenna(antenna);
+    tile->AddAntenna(std::make_shared<Element>(antenna_coordinate_system, id));
   }
   return tile;
 }
@@ -151,7 +134,7 @@ void MakeTile(std::shared_ptr<BeamFormerLofarHBA> beamformer,
   for (unsigned int id = 0; id < tile_config.size(); id++) {
     vector3r_t antenna_position = tile_config[id];
 
-    Antenna::CoordinateSystem antenna_coordinate_system;
+    StationCoordinateSystem antenna_coordinate_system;
     antenna_coordinate_system.origin = antenna_position;
     antenna_coordinate_system.axes = lofar_antenna_orientation;
 
@@ -170,21 +153,21 @@ void MakeTile(std::shared_ptr<BeamFormerLofarHBA> beamformer,
 std::shared_ptr<Antenna> ReadAntennaFieldLofar(
     const Table& table, unsigned int id,
     ElementResponseModel element_response_model) {
-  Antenna::CoordinateSystem coordinate_system =
+  StationCoordinateSystem coordinate_system =
       common::ReadCoordinateSystem(table, id);
 
-  ScalarColumn<String> c_name(table, "NAME");
-  ArrayQuantColumn<Double> c_offset(table, "ELEMENT_OFFSET", "m");
-  ArrayColumn<Bool> c_flag(table, "ELEMENT_FLAG");
+  ScalarColumn<casacore::String> c_name(table, "NAME");
+  ArrayQuantColumn<double> c_offset(table, "ELEMENT_OFFSET", "m");
+  ArrayColumn<bool> c_flag(table, "ELEMENT_FLAG");
 
-  const string& name = c_name(id);
+  const std::string& name = c_name(id);
 
   // Read element offsets and flags.
   Matrix<Quantity> aips_offset = c_offset(id);
   assert(aips_offset.shape().isEqual(
       casacore::IPosition(2, 3, aips_offset.ncolumn())));
 
-  Matrix<Bool> aips_flag = c_flag(id);
+  Matrix<bool> aips_flag = c_flag(id);
   assert(aips_flag.shape().isEqual(
       casacore::IPosition(2, 2, aips_offset.ncolumn())));
 
@@ -221,7 +204,7 @@ std::shared_ptr<Antenna> ReadAntennaFieldLofar(
     antenna_position =
         TransformToFieldCoordinates(antenna_position, coordinate_system.axes);
     std::shared_ptr<Antenna> antenna;
-    Antenna::CoordinateSystem antenna_coordinate_system{
+    StationCoordinateSystem antenna_coordinate_system{
         antenna_position, lofar_antenna_orientation};
 
     if (name == "LBA") {
@@ -241,8 +224,7 @@ std::shared_ptr<Antenna> ReadAntennaFieldLofar(
         beam_former_lba->AddElementEnabled(
             std::array<bool, 2>{!aips_flag(0, i), !aips_flag(0, i)});
       } else {
-        antenna->enabled_[0] = !aips_flag(0, i);
-        antenna->enabled_[1] = !aips_flag(1, i);
+        antenna->SetEnabled(!aips_flag(0, i), !aips_flag(1, i));
 
         std::shared_ptr<BeamFormer> beam_former_lba =
             std::static_pointer_cast<BeamFormer>(beam_former);
@@ -268,8 +250,7 @@ std::shared_ptr<Antenna> ReadAntennaFieldLofar(
         std::shared_ptr<BeamFormerIdenticalAntennas> beam_former_hba =
             std::static_pointer_cast<BeamFormerIdenticalAntennas>(beam_former);
         antenna = MakeTile(antenna_position, tile_config);
-        antenna->enabled_[0] = !aips_flag(0, i);
-        antenna->enabled_[1] = !aips_flag(1, i);
+        antenna->SetEnabled(!aips_flag(0, i), !aips_flag(1, i));
         beam_former_hba->AddAntenna(antenna);
       }
     }
@@ -277,69 +258,83 @@ std::shared_ptr<Antenna> ReadAntennaFieldLofar(
   return beam_former;
 }
 
-std::shared_ptr<Element> AartfaacElement(const MeasurementSet& ms,
-                                         size_t station_id, size_t element_id) {
-  Table table = common::GetSubTable(ms, "ANTENNA");
-
-  Antenna::CoordinateSystem coordinate_system =
-      common::ReadAartfaacCoordinateSystem(table, station_id);
-
-  return std::make_shared<Element>(coordinate_system, element_id);
-}
-
-std::shared_ptr<BeamFormer> ReadAntennaFieldMSv3(const Table& table,
-                                                 size_t station_id) {
-  Antenna::CoordinateSystem coordinate_system =
+std::unique_ptr<BeamFormer> ReadAntennaFieldMSv3(
+    const Table& table, size_t station_id,
+    ElementResponseModel element_response_model) {
+  StationCoordinateSystem coordinate_system =
       common::ReadCoordinateSystem(table, station_id);
-  std::shared_ptr<BeamFormer> beam_former =
-      std::make_shared<BeamFormerIdenticalAntennas>(coordinate_system);
+  std::unique_ptr<BeamFormer> beam_former;
+  if (element_response_model == ElementResponseModel::kSkaLowFeko) {
+    // The FEKO element response depends on the element id, so every element
+    // must be evaluated individually. Use the generic BeamFormer, which sums
+    // the response of all elements.
+    beam_former = std::make_unique<BeamFormer>(coordinate_system);
+  } else {
+    // All elements have an identical response. Use the optimized beam former,
+    // which only evaluates the first element and applies the array factor.
+    beam_former =
+        std::make_unique<BeamFormerIdenticalAntennas>(coordinate_system);
+  }
 
-  ArrayQuantColumn<Double> c_offset(table, "ELEMENT_OFFSET", "m");
-  ArrayColumn<Bool> c_flag(table, "ELEMENT_FLAG");
+  ArrayQuantColumn<double> c_offset(table, "ELEMENT_OFFSET", "m");
+  ArrayColumn<bool> c_flag(table, "ELEMENT_FLAG");
 
   // Read element offsets and flags.
   Matrix<Quantity> aips_offset = c_offset(station_id);
+  Matrix<bool> aips_flag = c_flag(station_id);
 
-  assert(aips_offset.shape().isEqual(
-      casacore::IPosition(2, aips_offset.nrow(), 3)));
+  assert(aips_offset.shape()(0) == 3 || aips_offset.shape()(1) == 3);
+  assert(aips_flag.shape()(0) == 2 || aips_flag.shape()(1) == 2);
 
-  Matrix<Bool> aips_flag = c_flag(station_id);
-  assert(
-      aips_flag.shape().isEqual(casacore::IPosition(2, aips_offset.nrow(), 2)));
+  // Allow transposed ELEMENT_OFFSET and ELEMENT_FLAG because MSs are around
+  // which have this table transposed (because previous wrong implementation
+  // in EveryBeam).
+  const bool is_transposed =
+      aips_offset.shape()(1) == 3 && aips_flag.shape()(1) == 2;
+  size_t num_elements =
+      is_transposed ? aips_offset.shape()(0) : aips_offset.shape()(1);
 
-  for (size_t i = 0; i < aips_offset.nrow(); ++i) {
-    vector3r_t antenna_position = {aips_offset(i, 0).getValue(),
-                                   aips_offset(i, 1).getValue(),
-                                   aips_offset(i, 2).getValue()};
+  for (size_t i = 0; i < num_elements; ++i) {
+    vector3r_t antenna_position;
+    if (is_transposed) {
+      antenna_position[0] = aips_offset(i, 0).getValue();
+      antenna_position[1] = aips_offset(i, 1).getValue();
+      antenna_position[2] = aips_offset(i, 2).getValue();
+    } else {
+      antenna_position[0] = aips_offset(0, i).getValue();
+      antenna_position[1] = aips_offset(1, i).getValue();
+      antenna_position[2] = aips_offset(2, i).getValue();
+    }
     antenna_position =
         TransformToFieldCoordinates(antenna_position, coordinate_system.axes);
     std::shared_ptr<Antenna> antenna;
-    Antenna::CoordinateSystem antenna_coordinate_system{
+    StationCoordinateSystem antenna_coordinate_system{
         antenna_position, oskar_antenna_orientation};
-    antenna = std::make_shared<Element>(antenna_coordinate_system, i);
-
-    antenna->enabled_[0] = !aips_flag(i, 0);
-    antenna->enabled_[1] = !aips_flag(i, 1);
+    if (is_transposed) {
+      antenna = std::make_shared<Element>(antenna_coordinate_system, i,
+                                          !aips_flag(i, 0), !aips_flag(i, 1));
+    } else {
+      antenna = std::make_shared<Element>(antenna_coordinate_system, i,
+                                          !aips_flag(0, i), !aips_flag(1, i));
+    }
     beam_former->AddAntenna(antenna);
   }
   return beam_former;
 }
 
-std::shared_ptr<BeamFormer> LofarStationBeamFormer(
+std::unique_ptr<BeamFormer> LofarStationBeamFormer(
     const MeasurementSet& ms, size_t station_id,
     const vector3r_t& phase_reference,
     ElementResponseModel element_response_model) {
-  std::shared_ptr<BeamFormer> beam_former;
-
   Table tab_field = common::GetSubTable(ms, "LOFAR_ANTENNA_FIELD");
   tab_field =
-      tab_field(tab_field.col("ANTENNA_ID") == static_cast<Int>(station_id));
+      tab_field(tab_field.col("ANTENNA_ID") == static_cast<int>(station_id));
 
   // The Station will consist of a BeamFormer that combines the fields
   // coordinate system is ITRF
   // phase reference is station position
-  beam_former = std::make_shared<BeamFormer>(Antenna::IdentityCoordinateSystem,
-                                             phase_reference);
+  auto beam_former =
+      std::make_unique<BeamFormer>(kIdentityCoordinateSystem, phase_reference);
 
   for (size_t i = 0; i < tab_field.nrow(); ++i) {
     beam_former->AddAntenna(
@@ -355,7 +350,7 @@ std::shared_ptr<BeamFormer> LofarStationBeamFormer(
 
 vector3r_t ReadStationPhaseReference(const Table& table, unsigned int id) {
   vector3r_t phase_reference = {0.0, 0.0, 0.0};
-  const string columnName("LOFAR_PHASE_REFERENCE");
+  const std::string columnName("LOFAR_PHASE_REFERENCE");
   if (common::HasColumn(table, columnName)) {
     ROScalarMeasColumn<MPosition> c_reference(table, columnName);
     MPosition mReference =
@@ -366,16 +361,67 @@ vector3r_t ReadStationPhaseReference(const Table& table, unsigned int id) {
   return phase_reference;
 }
 
-std::shared_ptr<BeamFormer> MSv3StationBeamFormer(const MeasurementSet& ms,
-                                                  size_t station_id) {
+std::unique_ptr<BeamFormer> MSv3StationBeamFormer(
+    const MeasurementSet& ms, size_t station_id,
+    ElementResponseModel element_response_model) {
   Table tab_phased_array = common::GetSubTable(ms, "PHASED_ARRAY");
 
   // The Station will consist of a BeamFormer that combines the fields
   // coordinate system is ITRF
-  auto beam_former = ReadAntennaFieldMSv3(tab_phased_array, station_id);
+  std::unique_ptr<BeamFormer> beam_former = ReadAntennaFieldMSv3(
+      tab_phased_array, station_id, element_response_model);
   return beam_former;
 }
 }  // namespace
+
+std::unique_ptr<Element> AartfaacElement(const MeasurementSet& ms,
+                                         size_t station_id, size_t element_id) {
+  Table table = ms.antenna();
+
+  StationCoordinateSystem coordinate_system =
+      common::ReadAartfaacCoordinateSystem(table, station_id);
+
+  return std::make_unique<Element>(coordinate_system, element_id);
+}
+
+// Creates an element for station number `station_id` at the position read from
+// the ms The coordinate system is aligned to the local east, north, up
+// directions.
+std::unique_ptr<Element> MakeLocalEastNorthUpElement(const MeasurementSet& ms,
+                                                     size_t station_id) {
+  Table antenna_table = ms.antenna();
+  casacore::ScalarMeasColumn<casacore::MPosition> position_column(antenna_table,
+                                                                  "POSITION");
+
+  casacore::MPosition position = position_column(station_id);
+
+  casacore::MeasFrame frame(position);
+
+  casacore::MDirection::Ref meas_ref(casacore::MDirection::AZEL, frame);
+  casacore::MDirection east(casacore::MVDirection(0.0, 1.0, 0.0), meas_ref);
+  casacore::MDirection north(casacore::MVDirection(1.0, 0.0, 0.0), meas_ref);
+  casacore::MDirection up(casacore::MVDirection(0.0, 0.0, 1.0), meas_ref);
+
+  casacore::MDirection::Convert converter(meas_ref, casacore::MDirection::ITRF);
+  casacore::MVDirection east_itrf_v = converter(east).getValue();
+  casacore::MVDirection north_itrf_v = converter(north).getValue();
+  casacore::MVDirection up_itrf_v = converter(up).getValue();
+
+  // define casacore topocentric east-north-up directions
+  // transform directions to itrf
+
+  const MVPosition position_v = position.getValue();
+  const vector3r_t origin = {position_v(0), position_v(1), position_v(2)};
+
+  const vector3r_t p = {east_itrf_v(0), east_itrf_v(1), east_itrf_v(2)};
+  const vector3r_t q = {north_itrf_v(0), north_itrf_v(1), north_itrf_v(2)};
+  const vector3r_t r = {up_itrf_v(0), up_itrf_v(1), up_itrf_v(2)};
+
+  const StationCoordinateSystem coordinate_system{origin, {p, q, r}};
+
+  const size_t id = 0;
+  return std::make_unique<Element>(coordinate_system, id);
+}
 
 std::unique_ptr<Station> ReadSingleStation(const casacore::MeasurementSet& ms,
                                            unsigned int id,
@@ -409,14 +455,11 @@ std::unique_ptr<Station> ReadSingleStation(const casacore::MeasurementSet& ms,
   // Set the top level beamformer (that might contain nested beam formers)
   if (telescope_type == TelescopeType::kOSKARTelescope) {
     // OSKAR telescope
-    station->SetAntenna(MSv3StationBeamFormer(ms, id));
+    station->SetAntenna(MSv3StationBeamFormer(
+        ms, id, station->GetElementResponse()->GetModel()));
   } else if (telescope_type == TelescopeType::kOvroLwaTelescope) {
     // LWA telescope
-    // TODO (AST-1386): Read the coordinate system from the LWA MS.
-    const Antenna::CoordinateSystem coordinate_system{};
-    const size_t element_id = 0;
-    station->SetAntenna(
-        std::make_shared<Element>(coordinate_system, element_id));
+    station->SetAntenna(MakeLocalEastNorthUpElement(ms, id));
   } else {
     // LOFAR Telescope or AARTFAAC
     station->SetPhaseReference(ReadStationPhaseReference(ms.antenna(), id));

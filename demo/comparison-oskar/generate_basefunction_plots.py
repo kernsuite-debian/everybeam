@@ -8,11 +8,12 @@ from astropy.utils import iers
 iers.conf.auto_download = False
 
 import os
-import numpy as np
+import subprocess
+
 import matplotlib.pyplot as plt
+import numpy as np
 import run_oskar
 from oskar_utils import check_tolerance, generate_oskar_csv, read_oskar_beams
-import subprocess
 
 # Check and set parameters
 l_max = int(os.environ["MAX_ORDER"]) if "MAX_ORDER" in os.environ else 2

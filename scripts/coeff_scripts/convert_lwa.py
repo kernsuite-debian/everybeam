@@ -3,21 +3,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-    Script converts OVRO-LWA simulation data to a coefficient file, by fitting spherical harmonics to
-    the simulated data. In order to run this script, please make sure
-    that the everybeam shared library is on your LD_LIBRARY_PATH and on your PYTHONPATH, See below for
-    example export commands:
-    - export LD_LIBRARY_PATH=~/opt/everybeam/lib:$LD_LIBRARY_PATH
-    - export PYTHONPATH=/home~/opt/everybeam/lib/python3.6/site-packages:$PYTHONPATH
+Script converts OVRO-LWA simulation data to a coefficient file, by fitting spherical harmonics to
+the simulated data. In order to run this script, please make sure
+that the everybeam shared library is on your LD_LIBRARY_PATH and on your PYTHONPATH, See below for
+example export commands:
+- export LD_LIBRARY_PATH=~/opt/everybeam/lib:$LD_LIBRARY_PATH
+- export PYTHONPATH=/home~/opt/everybeam/lib/python3.6/site-packages:$PYTHONPATH
 
-    You can run this script as follows:
-    python3 scripts/coeff_scripts/convert_lwa.py  --simulation_path LWA_SIMULATION.h5 --destination_path LWA_COEFFICIENTS.h5
+You can run this script as follows:
+python3 scripts/coeff_scripts/convert_lwa.py  --simulation_path LWA_SIMULATION.h5 --destination_path LWA_COEFFICIENTS.h5
 """
+
 import argparse
-import numpy as np
-import h5py
-from convert_lobes import fit_and_write_lobes_coeffs
 import os
+
+import h5py
+import numpy as np
+from convert_lobes import fit_and_write_lobes_coeffs
 
 
 def read_lwa_simulation_file(path):

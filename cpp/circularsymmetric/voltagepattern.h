@@ -4,9 +4,12 @@
 #ifndef EVERYBEAM_CIRCULARSYMMETRIC_VOLTAGE_PATTERN_H_
 #define EVERYBEAM_CIRCULARSYMMETRIC_VOLTAGE_PATTERN_H_
 
-#include <aocommon/uvector.h>
-
 #include <complex>
+#include <span>
+#include <vector>
+
+#include <aocommon/uvector.h>
+#include <aocommon/matrix2x2.h>
 
 namespace everybeam {
 namespace circularsymmetric {
@@ -45,6 +48,12 @@ class VoltagePattern {
   void Render(std::complex<float>* aterm, double phase_centre_ra,
               double phase_centre_dec, double pointing_ra, double pointing_dec,
               double frequency_hz) const;
+  /**
+   * Computes a vector of responses according to the incoming angle in radians
+   * relative to the dish and the frequency in hertz.
+   */
+  std::vector<aocommon::MC2x2Diag> Render(std::span<const double> angles_rad,
+                                          double frequency_hz) const;
 
  private:
   // Only works when frequencies_.size() > 1
@@ -53,6 +62,11 @@ class VoltagePattern {
   const double* InterpolateValues(
       double frequency_hz,
       aocommon::UVector<double>& interpolated_values) const;
+  /**
+   * Computes the aterms for a list of radii and a frequency in hertz.
+   */
+  std::vector<aocommon::MC2x2Diag> InterpolateRadii(
+      const std::vector<double>& radii, double frequency_hz) const;
 
   double maximum_radius_arc_min_;
   double inverse_increment_radius_;

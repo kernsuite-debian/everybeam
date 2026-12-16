@@ -8,11 +8,13 @@
 #include <complex>
 #include <vector>
 
-#include <xtensor/xadapt.hpp>
+#include <xtensor/containers/xadapt.hpp>
 
 #include <aocommon/matrix2x2.h>
-#include <aocommon/parallelfor.h>
 #include <aocommon/system.h>
+
+#include <schaapcommon/threading/staticfor.h>
+#include <schaapcommon/threading/threadpool.h>
 
 #include "../cpp/elementresponse.h"
 #include "../cpp/options.h"
@@ -29,29 +31,35 @@ void calculateElementBeams(
   const std::array<size_t, 4> shape{nr_antennas, subgrid_size, subgrid_size, 4};
   auto data = xt::adapt(buffer, shape);
 
-  aocommon::ParallelFor<size_t> loop(aocommon::system::ProcessorCount());
-  loop.Run(0, nr_antennas, [&, nr_antennas, subgrid_size](size_t a) {
-    for (unsigned y = 0; y < subgrid_size; y++) {
-      for (unsigned x = 0; x < subgrid_size; x++) {
-        // Get theta, phi
-        const everybeam::vector2r_t& direction_thetaphi =
-            thetaPhiDirections[y * subgrid_size + x];
-        double theta = direction_thetaphi[0];
-        double phi = direction_thetaphi[1];
+  schaapcommon::ThreadPool::GetInstance().SetNThreads(
+      aocommon::system::ProcessorCount());
+  schaapcommon::StaticFor<size_t> loop;
+  loop.Run(
+      0, nr_antennas,
+      [&, nr_antennas, subgrid_size](size_t start_antenna, size_t end_antenna) {
+        for (size_t a = start_antenna; a < end_antenna; ++a) {
+          for (unsigned y = 0; y < subgrid_size; y++) {
+            for (unsigned x = 0; x < subgrid_size; x++) {
+              // Get theta, phi
+              const everybeam::vector2r_t& direction_thetaphi =
+                  thetaPhiDirections[y * subgrid_size + x];
+              double theta = direction_thetaphi[0];
+              double phi = direction_thetaphi[1];
 
-        // Compute gain
-        // std::complex<double> gainMatrix[2][2] = {0.0};
-        aocommon::MC2x2 gainMatrix;
-        if (std::isfinite(theta) && std::isfinite(phi)) {
-          gainMatrix = elementResponse.Response(a, frequency, theta, phi);
+              // Compute gain
+              // std::complex<double> gainMatrix[2][2] = {0.0};
+              aocommon::MC2x2 gainMatrix;
+              if (std::isfinite(theta) && std::isfinite(phi)) {
+                gainMatrix = elementResponse.Response(a, frequency, theta, phi);
+              }
+
+              // Store gain
+              std::complex<float>* antBufferPtr = &data(a, y, x, 0);
+              gainMatrix.AssignTo(antBufferPtr);
+            }
+          }
         }
-
-        // Store gain
-        std::complex<float>* antBufferPtr = &data(a, y, x, 0);
-        gainMatrix.AssignTo(antBufferPtr);
-      }
-    }
-  });
+      });
 }
 
 void calculateElementBeams(const everybeam::Station& station,
@@ -61,27 +69,38 @@ void calculateElementBeams(const everybeam::Station& station,
                            std::vector<std::complex<float>>& buffer) {
   const std::array<size_t, 4> shape{nr_antennas, subgrid_size, subgrid_size, 4};
   auto data = xt::adapt(buffer, shape);
+  const bool kIsLocal = true;
+  const bool kRotate = false;
+  // not used, since 'rotate' argument is false.
+  const everybeam::vector3r_t kNcpDummy{0.0, 0.0, 0.0};
 
-  aocommon::ParallelFor<size_t> loop(aocommon::system::ProcessorCount());
-  loop.Run(0, nr_antennas, [&](size_t a) {
-    for (unsigned y = 0; y < subgrid_size; y++) {
-      for (unsigned x = 0; x < subgrid_size; x++) {
-        // Get direction
-        auto direction = itrfDirections[y * subgrid_size + x];
+  schaapcommon::ThreadPool::GetInstance().SetNThreads(
+      aocommon::system::ProcessorCount());
+  schaapcommon::StaticFor<size_t> loop;
+  loop.Run(
+      0, nr_antennas,
+      [&, nr_antennas, subgrid_size](size_t start_antenna, size_t end_antenna) {
+        for (size_t a = start_antenna; a < end_antenna; ++a) {
+          for (unsigned y = 0; y < subgrid_size; y++) {
+            for (unsigned x = 0; x < subgrid_size; x++) {
+              // Get direction
+              auto direction = itrfDirections[y * subgrid_size + x];
 
-        // Compute gain
-        aocommon::MC2x2 gainMatrix(0., 0., 0., 0.);
-        if (std::isfinite(direction[0])) {
-          gainMatrix = station.ComputeElementResponse(
-              time, frequency, direction, a, true, false);
+              // Compute gain
+              aocommon::MC2x2 gainMatrix(0., 0., 0., 0.);
+              if (std::isfinite(direction[0])) {
+                station.ComputeElementResponse(
+                    &gainMatrix, time, std::span(&frequency, 1), direction, a,
+                    kIsLocal, kRotate, kNcpDummy);
+              }
+
+              // Store gain
+              std::complex<float>* antBufferPtr = &data(a, y, x, 0);
+              gainMatrix.AssignTo(antBufferPtr);
+            }
+          }
         }
-
-        // Store gain
-        std::complex<float>* antBufferPtr = &data(a, y, x, 0);
-        gainMatrix.AssignTo(antBufferPtr);
-      }
-    }
-  });
+      });
 }
 
 void run(everybeam::ElementResponseModel elementResponseModel, double frequency,

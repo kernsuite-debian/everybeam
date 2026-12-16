@@ -13,7 +13,9 @@ add_library(oskar SHARED oskarelementresponse.cc oskardatafile.cc
 string(TOLOWER ${CMAKE_PROJECT_NAME} projectname)
 set_target_properties(oskar PROPERTIES LIBRARY_OUTPUT_NAME
                                        "${projectname}-oskar")
-
+if(SKBUILD)
+  set_target_properties(oskar PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
 # Make sure that when other targets within this project link against the oskar target,
 # they can find the include files.
 target_include_directories(
@@ -21,17 +23,26 @@ target_include_directories(
 
 #------------------------------------------------------------------------------
 # Link against HDF5 and OpenMP
-target_link_libraries(oskar PUBLIC ${HDF5_LIBRARIES} ${HDF5_CXX_LIBRARIES}
-                                   ${OpenMP_CXX_FLAGS} everybeam-core)
-target_link_libraries(oskar PRIVATE oskar_beam_utils)
+target_include_directories(oskar SYSTEM PRIVATE ${HDF5_INCLUDE_DIRS})
+target_link_libraries(oskar PRIVATE ${HDF5_LIBRARIES} ${HDF5_CXX_LIBRARIES}
+                                    everybeam-core)
+
+# Link against ska-sdp-func. Disable compiler warnings using 'SYSTEM'.
+get_target_property(ska_sdp_func_include_dirs ska_sdp_func
+                    INTERFACE_INCLUDE_DIRECTORIES)
+target_include_directories(oskar SYSTEM PRIVATE ${ska_sdp_func_include_dirs})
+target_link_libraries(oskar PRIVATE ska_sdp_func)
 
 #------------------------------------------------------------------------------
 # install libeverybeam-oskar.so
 install(
   TARGETS oskar
+  COMPONENT libraries
   EXPORT EveryBeamTargets
-  DESTINATION lib)
+  DESTINATION ${INSTALL_LIBDIR})
 
 #install oskar coefficients
-install(FILES "${CMAKE_SOURCE_DIR}/coeffs/oskar.h5"
-        DESTINATION ${EVERYBEAM_DATADIR})
+install(
+  FILES "${CMAKE_SOURCE_DIR}/coeffs/oskar.h5"
+  COMPONENT data-files
+  DESTINATION ${EVERYBEAM_INSTALL_DATADIR})

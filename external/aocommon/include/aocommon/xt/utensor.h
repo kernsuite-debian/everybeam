@@ -3,7 +3,7 @@
 
 #include <cstddef>
 
-#include <xtensor/xtensor.hpp>
+#include <xtensor/containers/xtensor.hpp>
 
 #include "../uvector.h"
 

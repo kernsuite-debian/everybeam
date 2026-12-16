@@ -22,9 +22,7 @@ BOOST_AUTO_TEST_CASE(create_complex) {
       return result;
     }
 
-    void deallocate(value_type* p, std::size_t n) {
-      allocator_.deallocate(p, n);
-    }
+    void deallocate(value_type* p, std::size_t n) { allocator_.deallocate(p, n); }
 
     bool operator==(const InitializingAllocator& other) const {
       return allocator_ == other.allocator_;
@@ -40,11 +38,9 @@ BOOST_AUTO_TEST_CASE(create_complex) {
 
   const std::size_t kTensorSize = 3;
   const std::array<std::size_t, 1> kShape{kTensorSize};
-  xt::xtensor<std::complex<float>, 1, XTENSOR_DEFAULT_LAYOUT,
-              InitializingAllocator>
-      initialized(kShape);
-  aocommon::xt::UTensor<std::complex<float>, 1, XTENSOR_DEFAULT_LAYOUT,
-                        InitializingAllocator>
+  xt::xtensor<std::complex<float>, 1, XTENSOR_DEFAULT_LAYOUT, InitializingAllocator> initialized(
+      kShape);
+  aocommon::xt::UTensor<std::complex<float>, 1, XTENSOR_DEFAULT_LAYOUT, InitializingAllocator>
       uninitialized(kShape);
 
   for (std::size_t i = 0; i < kTensorSize; ++i) {

@@ -1,6 +1,7 @@
 #include "alma.h"
 #include "../griddedresponse/airygrid.h"
 #include "../pointresponse/airypoint.h"
+#include "../common/casautils.h"
 
 #include <casacore/measures/TableMeasures/ArrayMeasColumn.h>
 
@@ -13,17 +14,8 @@ namespace everybeam::telescope {
 
 Alma::Alma(const casacore::MeasurementSet& ms,
            const everybeam::Options& options)
-    : Telescope(ms, options) {
-  casacore::MSField field_table = ms.field();
-  casacore::ArrayColumn<double> pointing_dir_col(
-      field_table, casacore::MSField::columnName(casacore::MSField::DELAY_DIR));
-
-  for (std::size_t field_id = 0; field_id != field_table.nrow(); ++field_id) {
-    casacore::Array<double> pdir = pointing_dir_col(field_id);
-    double pdir_ra = *pdir.cbegin();
-    double pdir_dec = *(pdir.cbegin() + 1);
-    field_pointing_.emplace_back(pdir_ra, pdir_dec);
-  }
+    : Telescope(ms.antenna().nrow(), options) {
+  directions_ = common::ReadDelayDirections(ms.field(), ms.antenna());
 
   casacore::MSAntenna antenna_table = ms.antenna();
   casacore::ScalarColumn<double> diameter_col(
@@ -61,11 +53,14 @@ Alma::Alma(const casacore::MeasurementSet& ms,
 
 std::unique_ptr<GriddedResponse> Alma::GetGriddedResponse(
     const aocommon::CoordinateSystem& coordinate_system) const {
-  return std::make_unique<AiryGrid>(this, coordinate_system);
+  return std::make_unique<AiryGrid>(this, coordinate_system, parameters_,
+                                    directions_, is_homogeneous_);
 }
 
-std::unique_ptr<PointResponse> Alma::GetPointResponse(double time) const {
-  return std::make_unique<AiryPoint>(this, time);
+std::unique_ptr<PointResponse> Alma::GetPointResponse(
+    [[maybe_unused]] double time) const {
+  return std::make_unique<AiryPoint>(this, parameters_, directions_,
+                                     is_homogeneous_);
 }
 
 }  // namespace everybeam::telescope

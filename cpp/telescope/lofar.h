@@ -8,6 +8,7 @@
 #define EVERYBEAM_TELESCOPE_LOFAR_H_
 
 #include "phasedarray.h"
+#include "../load.h"
 
 #include <casacore/measures/Measures/MPosition.h>
 #include <casacore/measures/Measures/MDirection.h>
@@ -27,7 +28,7 @@ class PointResponse;
 namespace telescope {
 
 //! LOFAR telescope class
-class [[gnu::visibility("default")]] LOFAR final : public PhasedArray {
+class EVERYBEAM_VISIBLE LOFAR final : public PhasedArray {
  public:
   /**
    * @brief Construct a new LOFAR object
@@ -38,11 +39,16 @@ class [[gnu::visibility("default")]] LOFAR final : public PhasedArray {
    */
   LOFAR(const casacore::MeasurementSet& ms, const Options& options);
 
+  LOFAR(const TelescopeType telescope_type, const StationNode& station_tree,
+        const casacore::MDirection& delay_direction,
+        const casacore::MDirection& tile_beam_direction,
+        const Options& options);
+
   std::unique_ptr<griddedresponse::GriddedResponse> GetGriddedResponse(
       const aocommon::CoordinateSystem& coordinate_system) const override;
 
-  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(double time)
-      const override;
+  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
+      double time) const override;
 
  private:
   bool is_aartfaac_ = false;

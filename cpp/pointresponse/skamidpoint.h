@@ -7,28 +7,23 @@
 #ifndef EVERYBEAM_POINTRESPONSE_SKAMIDPOINT_H_
 #define EVERYBEAM_POINTRESPONSE_SKAMIDPOINT_H_
 
-#include "dishpoint.h"
+#include "pointresponse.h"
 #include "../elementresponse.h"
+#include "../skamidbeam/skamidresponse.h"
+#include "../telescope/skamid.h"
 
 namespace everybeam {
-namespace skamidbeam {
-class SkaMidResponse;
-}
-
 namespace pointresponse {
 
-class SkaMidPoint final : public DishPoint {
+class SkaMidPoint final : public PointResponse {
  public:
-  SkaMidPoint(const telescope::Telescope* telescope_ptr, double time,
-              ElementResponseModel element_response_model);
+  SkaMidPoint(const telescope::SkaMid& ska_mid);
 
   void Response(BeamMode beam_mode, std::complex<float>* buffer, double ra,
                 double dec, double freq, size_t station_idx,
                 size_t field_id) override;
 
  private:
-  ElementResponseModel element_response_model_;
-
   std::unique_ptr<everybeam::skamidbeam::SkaMidResponse> ska_mid_response_;
 };
 }  // namespace pointresponse

@@ -4,10 +4,12 @@
 
 import argparse
 import os
-import scipy.io as sio
-from os.path import dirname, join as pjoin
-import numpy as np
+from os.path import dirname
+from os.path import join as pjoin
+
 import h5py
+import numpy as np
+import scipy.io as sio
 from tqdm import tqdm
 
 # Parse command-line arguments

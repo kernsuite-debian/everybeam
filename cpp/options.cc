@@ -13,7 +13,7 @@ namespace everybeam {
 // TODO(RAP-260) Improve this path lookup.
 std::filesystem::path GetDataDirectory() {
   const char* envvar;
-  if (std::strcmp(EVERYBEAM_DATADIR, EVERYBEAM_FULL_DATADIR) == 0)
+  if (std::strcmp(EVERYBEAM_DATADIR, EVERYBEAM_ABSOLUTE_DATADIR) == 0)
     return std::filesystem::path(EVERYBEAM_DATADIR);
   if ((envvar = std::getenv("EVERYBEAM_DATADIR")))
     return std::filesystem::path(envvar);
@@ -21,6 +21,6 @@ std::filesystem::path GetDataDirectory() {
     return std::filesystem::path(envvar) / EVERYBEAM_DATADIR;
   if ((envvar = std::getenv("VIRTUAL_ENV")))
     return std::filesystem::path(envvar) / EVERYBEAM_DATADIR;
-  return std::filesystem::path(EVERYBEAM_FULL_DATADIR);
+  return std::filesystem::path(EVERYBEAM_ABSOLUTE_DATADIR);
 }
 }  // namespace everybeam

@@ -18,6 +18,7 @@ set(MOCK_MS
     SCREEN_FITTING
     SKA_MID_MOCK
     VLA_MOCK
+    ALMA_MOCK
     MWA_MOCK)
 foreach(mock ${MOCK_MS})
   set(${mock}_MS
@@ -28,8 +29,8 @@ endforeach()
 set(MWA_COEFF_PATH
     ${DATA_DIR}/mwa_full_embedded_element_pattern.h5
     CACHE PATH "")
-set(MOCK_H5PARM_PATH
-    ${DATA_DIR}/MOCK_H5PARM.h5
+set(H5PARMATERM_MOCK_PATH
+    ${DATA_DIR}/H5PARMATERM_MOCK.h5
     CACHE PATH "")
 set(H5_SOLUTIONS_PATH
     ${DATA_DIR}/solutions.h5
@@ -40,30 +41,52 @@ set(KL_SCREEN_PATH
 set(LWA_MOCK_PATH
     ${DATA_DIR}/LWA_OVRO_MOCK.ms
     CACHE PATH "")
+set(DISH_MOCK_PATH
+    ${DATA_DIR}/DISH_MOCK.ms
+    CACHE PATH "")
+set(LWA_COEFF_PATH
+    ${CMAKE_BINARY_DIR}/coeffs/lwa
+    CACHE PATH "")
 set(LOBES_COEFF_PATH
     ${CMAKE_BINARY_DIR}/coeffs/lobes
     CACHE PATH "")
-
+set(SKA_LOW_FEKO_COEFF_PATH
+    ${CMAKE_SOURCE_DIR}/coeffs/skalow
+    CACHE PATH "")
 #------------------------------------------------------------------------------
 set(TEST_FILENAMES
     runtests.cc
+    talma.cc
     tatermconfig.cc
+    tbeamformer.cc
+    tcasautils.cc
+    tdirectionlist.cc
+    tdish.cc
+    teepgrid.cc
     telementresponsefixeddirection.cc
+    testcommon.cc
     tsphericalharmonicsresponse.cc
     tgmrt.cc
     tgriddedresponse.cc
+    tload.cc
     tlofar_hba.cc
     tlofar_lba.cc
     tlofar_aartfaac.cc
     tlwa.cc
     tlwaelementresponse.cc
     tmwa.cc
+    tmsreadutils.cc
     toskar.cc
+    tphasedarray.cc
     tphasedarraypoint.cc
+    tskalowfeko.cc
     tskamid.cc
     tstation.cc
+    tstationnode.cc
     tvla.cc
+    tvoltagepattern.cc
     tcache.cc
+    ttime_cache.cc
     tklfittingaterm.cc
     tfourierfittingaterm.cc
     tfourierfitter.cc
@@ -102,27 +125,52 @@ add_custom_target(
           SCREEN_FITTING.ms
   COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_ms.sh lwa-ovro.MS.tar.bz2
           LWA_OVRO_MOCK.ms
+  COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_ms.sh meerkat_test.tar.gz
+          DISH_MOCK.ms
+  COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_compressed_file.sh
+          OVRO_LWA_FEKO_TEST.tar.gz OVRO_LWA_FEKO_TEST.h5
   COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_h5_solutions.sh
   COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_mwa_coeff.sh
-  COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_mock_h5parm.sh
+  COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_h5parmaterm_mock.sh
   COMMAND ${CMAKE_SOURCE_DIR}/scripts/download_kl_fits_screen.sh)
-add_test(NAME download_mocks
-         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target
-                 download_mocks)
-set_tests_properties(download_mocks PROPERTIES FIXTURES_SETUP mocks)
+
+add_custom_target(
+  make_alma_mock
+  DEPENDS download_mocks
+  WORKING_DIRECTORY ${DATA_DIR}
+  COMMAND cp -r ${VLA_MOCK_MS} ${ALMA_MOCK_MS}
+  COMMAND taql
+          "UPDATE ${ALMA_MOCK_MS}::OBSERVATION SET TELESCOPE_NAME=\\\"ALMA\\\""
+  COMMAND taql "UPDATE ${ALMA_MOCK_MS}::ANTENNA SET DISH_DIAMETER=7")
+
+add_custom_target(make_mocks DEPENDS download_mocks make_alma_mock)
+
+add_test(NAME make_mocks COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
+                                 --target make_mocks)
+set_tests_properties(make_mocks PROPERTIES FIXTURES_SETUP mocks)
 
 add_executable(unittests ${TEST_FILENAMES})
+target_link_libraries(unittests PUBLIC everybeam-test)
 target_link_libraries(
   unittests
-  everybeam
-  ${Boost_LIBRARIES}
-  schaapcommon
-  xtensor
-  xtl
-  xtensor-fftw)
+  PRIVATE Boost::boost
+          Boost::unit_test_framework
+          ${CASACORE_LIBRARIES}
+          ${CFITSIO_LIBRARY}
+          ${FFTW3F_LIBRARY}
+          schaapcommon
+          xtensor
+          xtl
+          xtensor-fftw)
 
 # Required to get the config.h header
-target_include_directories(unittests PRIVATE ${CMAKE_BINARY_DIR})
+target_include_directories(
+  unittests PRIVATE ${CMAKE_BINARY_DIR}
+                    "${CMAKE_SOURCE_DIR}/external/schaapcommon/include")
+target_include_directories(
+  unittests SYSTEM
+  PRIVATE ${HDF5_INCLUDE_DIRS} ${CASACORE_INCLUDE_DIRS} ${FFTW3_INCLUDE_DIR}
+          ${CFITSIO_INCLUDE_DIRS} "${CMAKE_SOURCE_DIR}/external/eigen")
 
 # Add test for automatically (re)building unittests if needed.
 add_test(NAME buildunittests COMMAND ${CMAKE_COMMAND} --build
@@ -133,3 +181,15 @@ add_test(NAME unittests COMMAND unittests -f JUNIT -k unittests.xml
                                 --catch_system_error=yes)
 set_tests_properties(unittests PROPERTIES LABELS unit FIXTURES_REQUIRED
                                           "unittests;mocks")
+
+# Add a test application which only links to EveryBeam. Compiling this test
+# fails if any EveryBeam public header has external dependencies like Boost.
+# Running the test is not needed, since it always succeeds if it compiles.
+add_executable(linkage EXCLUDE_FROM_ALL linkage.cc)
+target_link_libraries(linkage PRIVATE everybeam)
+target_include_directories(linkage PRIVATE ${CMAKE_BINARY_DIR})
+# For now, casacore headers are still required.
+target_include_directories(linkage SYSTEM PRIVATE ${CASACORE_INCLUDE_DIRS})
+
+add_test(NAME linkage COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
+                              --target linkage --config $<CONFIG>)

@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include <xtensor/xadapt.hpp>
+#include <xtensor/containers/xadapt.hpp>
 
 namespace aocommon {
 namespace xt {
@@ -19,8 +19,7 @@ namespace xt {
  * @tparam Dimensions Number of dimensions in the view.
  */
 template <typename T, size_t Dimensions>
-using Span = decltype(::xt::adapt(std::add_pointer_t<T>{},
-                                  std::array<size_t, Dimensions>{}));
+using Span = decltype(::xt::adapt(std::add_pointer_t<T>{}, std::array<size_t, Dimensions>{}));
 
 /**
  * Create a Span from a raw pointer.
@@ -31,8 +30,8 @@ using Span = decltype(::xt::adapt(std::add_pointer_t<T>{},
  * @return A view of the elements behind the pointer.
  */
 template <typename T, size_t Dimensions>
-[[nodiscard]] Span<T, Dimensions> CreateSpan(
-    T* pointer, const std::array<size_t, Dimensions>& shape) {
+[[nodiscard]] Span<T, Dimensions> CreateSpan(T* pointer,
+                                             const std::array<size_t, Dimensions>& shape) {
   // std::forward ensures that xt::adapt receives a pointer and not a
   // reference to a pointer.
   return ::xt::adapt(std::forward<T*>(pointer), shape);
@@ -47,8 +46,8 @@ template <typename T, size_t Dimensions>
  * @return A view of the vector with modifiable elements.
  */
 template <typename T, size_t Dimensions>
-[[nodiscard]] Span<T, Dimensions> CreateSpan(
-    std::vector<T>& vector, const std::array<size_t, Dimensions>& shape) {
+[[nodiscard]] Span<T, Dimensions> CreateSpan(std::vector<T>& vector,
+                                             const std::array<size_t, Dimensions>& shape) {
   return ::xt::adapt(vector.data(), vector.size(), ::xt::no_ownership(), shape);
 }
 
@@ -61,8 +60,8 @@ template <typename T, size_t Dimensions>
  * @return A view of the vector with non-modifiable elements.
  */
 template <typename T, size_t Dimensions>
-[[nodiscard]] Span<const T, Dimensions> CreateSpan(
-    const std::vector<T>& vector, const std::array<size_t, Dimensions>& shape) {
+[[nodiscard]] Span<const T, Dimensions> CreateSpan(const std::vector<T>& vector,
+                                                   const std::array<size_t, Dimensions>& shape) {
   return ::xt::adapt(vector.data(), vector.size(), ::xt::no_ownership(), shape);
 }
 
@@ -70,8 +69,7 @@ template <typename T, size_t Dimensions>
  * Deleted overload, for avoiding creating spans on temporary objects.
  */
 template <typename T, size_t Dimensions>
-void CreateSpan(std::vector<T>&& vector,
-                const std::array<size_t, Dimensions>& shape) = delete;
+void CreateSpan(std::vector<T>&& vector, const std::array<size_t, Dimensions>& shape) = delete;
 
 /**
  * Creates a Span from an xtensor or UTensor object.
@@ -80,8 +78,8 @@ void CreateSpan(std::vector<T>&& vector,
  * @return A view of the tensor with modifiable elements.
  */
 template <typename TensorType>
-[[nodiscard]] Span<typename TensorType::value_type, TensorType::rank>
-CreateSpan(TensorType& tensor) {
+[[nodiscard]] Span<typename TensorType::value_type, TensorType::rank> CreateSpan(
+    TensorType& tensor) {
   return ::xt::adapt(tensor.data(), tensor.shape());
 }
 
@@ -92,8 +90,8 @@ CreateSpan(TensorType& tensor) {
  * @return A view of the tensor with non-modifiable elements.
  */
 template <typename TensorType>
-[[nodiscard]] Span<const typename TensorType::value_type, TensorType::rank>
-CreateSpan(const TensorType& tensor) {
+[[nodiscard]] Span<const typename TensorType::value_type, TensorType::rank> CreateSpan(
+    const TensorType& tensor) {
   return ::xt::adapt(tensor.data(), tensor.shape());
 }
 

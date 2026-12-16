@@ -20,10 +20,8 @@ FFTResampler::FFTResampler(size_t width_in, size_t height_in, size_t width_out,
       window_function_(WindowFunction::Rectangular),
       tukey_inset_size_(0.0),
       correct_window_(false) {
-  float* input_data = reinterpret_cast<float*>(
-      fftwf_malloc(fft_width_ * fft_height_ * sizeof(float)));
-  fftwf_complex* fft_data = reinterpret_cast<fftwf_complex*>(
-      fftwf_malloc(fft_width_ * fft_height_ * sizeof(fftwf_complex)));
+  float* input_data = fftwf_alloc_real(fft_width_ * fft_height_);
+  fftwf_complex* fft_data = fftwf_alloc_complex(fft_width_ * fft_height_);
   in_to_f_plan_ = fftwf_plan_dft_r2c_2d(height_in_, width_in_, input_data,
                                         fft_data, FFTW_ESTIMATE);
   f_to_out_plan_ = fftwf_plan_dft_c2r_2d(height_out_, width_out_, fft_data,

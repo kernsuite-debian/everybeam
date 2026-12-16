@@ -4,7 +4,7 @@
 #ifndef EVERYBEAM_ELEMENT_RESPONSE_SPHERICAL_WAVE_FIXED_DIRECTION_H_
 #define EVERYBEAM_ELEMENT_RESPONSE_SPHERICAL_WAVE_FIXED_DIRECTION_H_
 
-#include <xtensor/xtensor.hpp>
+#include <xtensor/containers/xtensor.hpp>
 
 #include "sphericalharmonicsresponse.h"
 
@@ -16,8 +16,7 @@ namespace everybeam {
  * Fixing the direction allows reusing the base functions in different
  * Response() calls.
  */
-class [[gnu::visibility("default")]] SphericalHarmonicsResponseFixedDirection
-    : public ElementResponse {
+class SphericalHarmonicsResponseFixedDirection : public ElementResponse {
  public:
   /**
    * @brief Construct a new FixedDirection object that wraps
@@ -42,8 +41,8 @@ class [[gnu::visibility("default")]] SphericalHarmonicsResponseFixedDirection
    * @param phi Ignored, since the direction is fixed in the constructor.
    * @return The 2x2 Jones matrix.
    */
-  aocommon::MC2x2 Response(double frequency, double theta, double phi)
-      const final override;
+  aocommon::MC2x2 Response(double frequency, double theta,
+                           double phi) const final override;
 
   /**
    * @brief Override of the Response method with element id.
@@ -66,12 +65,12 @@ class [[gnu::visibility("default")]] SphericalHarmonicsResponseFixedDirection
    *
    * @param direction Direction of interest (ITRF, m)
    */
-  std::shared_ptr<ElementResponse> FixateDirection(const vector3r_t& direction)
-      const final override;
+  std::shared_ptr<ElementResponse> FixateDirection(
+      const vector3r_t& direction) const final override;
 
  private:
-  aocommon::MC2x2 ComputeResponse(std::size_t element_index, double frequency)
-      const;
+  aocommon::MC2x2 ComputeResponse(std::size_t element_index,
+                                  double frequency) const;
 
   std::shared_ptr<const SphericalHarmonicsResponse> element_response_;
   xt::xtensor<std::complex<double>, 2> base_functions_;

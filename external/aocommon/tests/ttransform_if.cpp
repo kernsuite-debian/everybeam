@@ -134,8 +134,8 @@ constexpr
   constexpr std::array<const char*, 3> kData{"abc", "def", "ghi"};
   std::array<const char*, 3> output{};
   std::array<const char*, 3>::iterator out = aocommon::transform_if(
-      kInput.begin(), kInput.end(), output.begin(),
-      [](int i) { return i == 5; }, [&](int i) { return kData[1]; });
+      kInput.begin(), kInput.end(), output.begin(), [](int i) { return i == 5; },
+      [&](int i) { return kData[1]; });
 
   assert(out == output.begin() + 1);
   assert(output.front() == kData[1]);

@@ -4,6 +4,12 @@
 #ifndef EVERYBEAM_TELESCOPE_SKAMID_H_
 #define EVERYBEAM_TELESCOPE_SKAMID_H_
 
+#include <utility>
+#include <vector>
+
+#include <casacore/ms/MeasurementSets/MeasurementSet.h>
+
+#include "../common/types.h"
 #include "telescope.h"
 
 namespace everybeam {
@@ -18,15 +24,15 @@ class PointResponse;
 
 namespace telescope {
 //! SKA-MID telescope class
-class [[gnu::visibility("default")]] SkaMid final : public Telescope {
+class EVERYBEAM_VISIBLE SkaMid final : public Telescope {
  public:
   SkaMid(const casacore::MeasurementSet& ms, const Options& options);
 
   std::unique_ptr<griddedresponse::GriddedResponse> GetGriddedResponse(
       const aocommon::CoordinateSystem& coordinate_system) const override;
 
-  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(double time)
-      const override;
+  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
+      double time) const override;
 
   /**
    * @brief Get (ra, dec) pointings of fields.
@@ -50,8 +56,6 @@ class [[gnu::visibility("default")]] SkaMid final : public Telescope {
 
  private:
   std::vector<std::pair<double, double>> field_pointing_;
-
-  ElementResponseModel element_response_model_;
 };
 }  // namespace telescope
 }  // namespace everybeam

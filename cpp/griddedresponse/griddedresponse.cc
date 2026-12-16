@@ -10,9 +10,11 @@
 #include <aocommon/matrix2x2.h>
 #include <aocommon/matrix4x4.h>
 #include <aocommon/hmatrix4x4.h>
-#include <vector>
+
+#include <cassert>
 #include <complex>
 #include <stdexcept>
+#include <vector>
 
 using aocommon::HMC4x4;
 using aocommon::MC2x2;
@@ -21,10 +23,10 @@ using aocommon::UVector;
 
 namespace everybeam {
 namespace griddedresponse {
-void GriddedResponse::IntegratedResponse(
+void GriddedResponse::IntegratedCorrection(
     BeamMode beam_mode, float* buffer, double time, double frequency,
     size_t field_id, size_t undersampling_factor,
-    const std::vector<double>& baseline_weights) {
+    const std::vector<double>& baseline_weights, bool square_mueller) {
   const size_t nstations = telescope_->GetNrStations();
   const size_t nbaselines = nstations * (nstations + 1) / 2;
   if (baseline_weights.size() != nbaselines) {
@@ -50,8 +52,9 @@ void GriddedResponse::IntegratedResponse(
   // Init (Hermitian) Mueller matrix for every pixel in the coarse grid
   size_t npixels = width_ * height_;
   std::vector<HMC4x4> matrices(npixels, HMC4x4::Zero());
-  MakeIntegratedSnapshot(beam_mode, matrices, time, frequency, field_id,
-                         baseline_weights.data());
+  MakeIntegratedCorrectionSnapshot(beam_mode, matrices, time, frequency,
+                                   field_id, baseline_weights.data(),
+                                   square_mueller);
 
   for (HMC4x4& matrix : matrices) {
     matrix /= baseline_total_weight;
@@ -67,10 +70,10 @@ void GriddedResponse::IntegratedResponse(
   dm_ = dm_original;
 }
 
-std::vector<HMC4x4> GriddedResponse::UndersampledIntegratedResponse(
+std::vector<HMC4x4> GriddedResponse::UndersampledIntegratedCorrection(
     BeamMode beam_mode, const std::vector<double>& time_array, double frequency,
     size_t field_id, size_t undersampling_factor,
-    const std::vector<double>& baseline_weights) {
+    const std::vector<double>& baseline_weights, bool square_mueller) {
   const size_t nstations = telescope_->GetNrStations();
   const size_t nbaselines = nstations * (nstations + 1) / 2;
   if (baseline_weights.size() != time_array.size() * nbaselines) {
@@ -95,9 +98,9 @@ std::vector<HMC4x4> GriddedResponse::UndersampledIntegratedResponse(
   std::vector<HMC4x4> matrices(npixels, HMC4x4::Zero());
 
   for (std::size_t tstep = 0; tstep != time_array.size(); ++tstep) {
-    MakeIntegratedSnapshot(beam_mode, matrices, time_array[tstep], frequency,
-                           field_id,
-                           baseline_weights.data() + tstep * nbaselines);
+    MakeIntegratedCorrectionSnapshot(
+        beam_mode, matrices, time_array[tstep], frequency, field_id,
+        baseline_weights.data() + tstep * nbaselines, square_mueller);
   }
 
   for (HMC4x4& matrix : matrices) {
@@ -113,13 +116,14 @@ std::vector<HMC4x4> GriddedResponse::UndersampledIntegratedResponse(
   return matrices;
 }
 
-void GriddedResponse::IntegratedResponse(
+void GriddedResponse::IntegratedCorrection(
     BeamMode beam_mode, float* destination,
     const std::vector<double>& time_array, double frequency, size_t field_id,
-    size_t undersampling_factor, const std::vector<double>& baseline_weights) {
-  const std::vector<HMC4x4> matrices =
-      UndersampledIntegratedResponse(beam_mode, time_array, frequency, field_id,
-                                     undersampling_factor, baseline_weights);
+    size_t undersampling_factor, const std::vector<double>& baseline_weights,
+    bool square_mueller) {
+  const std::vector<HMC4x4> matrices = UndersampledIntegratedCorrection(
+      beam_mode, time_array, frequency, field_id, undersampling_factor,
+      baseline_weights, square_mueller);
 
   const size_t undersampled_width = width_ / undersampling_factor;
   const size_t undersampled_height = height_ / undersampling_factor;
@@ -128,13 +132,15 @@ void GriddedResponse::IntegratedResponse(
                   height_, matrices);
 }
 
-void GriddedResponse::UpsampleResponse(
+void GriddedResponse::UpsampleCorrection(
     float* destination, size_t element_index, size_t width, size_t height,
     const std::vector<aocommon::HMC4x4>& undersampled_beam,
     size_t undersampling_factor) {
   if (undersampling_factor != 1) {
     const size_t undersampled_width = width / undersampling_factor;
     const size_t undersampled_height = height / undersampling_factor;
+    assert(undersampled_beam.size() ==
+           undersampled_width * undersampled_height);
 
     common::FFTResampler resampler(undersampled_width, undersampled_height,
                                    width, height);
@@ -153,10 +159,10 @@ void GriddedResponse::UpsampleResponse(
   }
 }
 
-void GriddedResponse::MakeIntegratedSnapshot(
+void GriddedResponse::MakeIntegratedCorrectionSnapshot(
     BeamMode beam_mode, std::vector<HMC4x4>& matrices, double time,
-    double frequency, size_t field_id,
-    const double* baseline_weights_interval) {
+    double frequency, size_t field_id, const double* baseline_weights_interval,
+    bool square_mueller) {
   const size_t nstations = telescope_->GetNrStations();
   UVector<std::complex<float>> buffer_undersampled(
       GetStationBufferSize(nstations));
@@ -170,28 +176,41 @@ void GriddedResponse::MakeIntegratedSnapshot(
       HMC4x4 gain = HMC4x4::Zero();
       for (size_t s1 = 0; s1 != nstations; ++s1) {
         size_t offset_s1 = (s1 * npixels + y * width_ + x) * 4;
-        MC2x2 A(buffer_undersampled[offset_s1],
-                buffer_undersampled[offset_s1 + 1],
-                buffer_undersampled[offset_s1 + 2],
-                buffer_undersampled[offset_s1 + 3]);
+        const MC2x2 A(buffer_undersampled[offset_s1],
+                      buffer_undersampled[offset_s1 + 1],
+                      buffer_undersampled[offset_s1 + 2],
+                      buffer_undersampled[offset_s1 + 3]);
         for (size_t s2 = s1; s2 != nstations; ++s2) {
           size_t offset_s2 = offset_s1 + (s2 - s1) * npixels * 4;
-          MC2x2 B(buffer_undersampled[offset_s2],
-                  buffer_undersampled[offset_s2 + 1],
-                  buffer_undersampled[offset_s2 + 2],
-                  buffer_undersampled[offset_s2 + 3]);
+          const MC2x2 B(buffer_undersampled[offset_s2],
+                        buffer_undersampled[offset_s2 + 1],
+                        buffer_undersampled[offset_s2 + 2],
+                        buffer_undersampled[offset_s2 + 3]);
 
-          // Compute Mueller matrix and apply vec trick, see
-          // https://en.wikipedia.org/wiki/Kronecker_product#Matrix_equations
-          MC4x4 baseline_mueller =
-              MC4x4::KroneckerProduct(B.HermTranspose().Transpose(), A) +
-              MC4x4::KroneckerProduct(A.HermTranspose().Transpose(), B);
+          HMC4x4 baseline_mueller;
+          if (square_mueller) {
+            // Compute squared Mueller matrix by applying vec trick, see
+            // https://en.wikipedia.org/wiki/Kronecker_product#Matrix_equations
+            // Also uses the rule (B* (x) A)^H (B* (x) A) = (B^H B)* (x) (A^H A)
+            // where (x) is the Kronecker product.
+            baseline_mueller = HMC4x4(MC4x4::KroneckerProduct(
+                                   (B.HermTranspose() * B).Conjugate(),
+                                   A.HermTranspose() * A)) +
+                               HMC4x4(MC4x4::KroneckerProduct(
+                                   (A.HermTranspose() * A).Conjugate(),
+                                   B.HermTranspose() * B));
+          } else {
+            // This is a simplification: this matrix is not necessarily
+            // Hermitian. For homogeneous arrays it is accurate.
+            baseline_mueller =
+                HMC4x4(MC4x4::KroneckerProduct(B.Conjugate(), A)) +
+                HMC4x4(MC4x4::KroneckerProduct(A.Conjugate(), B));
+          }
 
           // Note: keep scalar factor in brackets to avoid a redundant
           // element-wise multiplication of the HMC4x4 matrix. Factor 0.5 is to
           // account for Kronecker delta additions.
-          gain += HMC4x4(baseline_mueller) *
-                  (0.5 * baseline_weights_interval[index]);
+          gain += baseline_mueller * (0.5 * baseline_weights_interval[index]);
           ++index;
         }
       }

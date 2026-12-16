@@ -6,8 +6,8 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include <xtensor/xbuilder.hpp>
-#include <xtensor/xtensor.hpp>
+#include <xtensor/generators/xbuilder.hpp>
+#include <xtensor/containers/xtensor.hpp>
 
 using aocommon::xt::CreateSpan;
 using aocommon::xt::Span;
@@ -23,8 +23,7 @@ BOOST_AUTO_TEST_CASE(non_const_span) {
   float values[kSize] = {42.0, 42.0, 42.0, 42.0, 42.0, 42.0};
   Span<float, 2> span = CreateSpan(&values[0], kShape);
   static_assert(std::is_reference_v<decltype(span(0, 0))>);
-  static_assert(
-      !std::is_const_v<std::remove_reference_t<decltype(span(0, 0))>>);
+  static_assert(!std::is_const_v<std::remove_reference_t<decltype(span(0, 0))>>);
 }
 
 BOOST_AUTO_TEST_CASE(const_span) {
@@ -78,8 +77,7 @@ void TestTensor1D() {
 
 template <typename TensorType>
 void TestTensor2D() {
-  TensorType tensor2d_square{
-      {true, false, true}, {false, true, true}, {true, false, false}};
+  TensorType tensor2d_square{{true, false, true}, {false, true, true}, {true, false, false}};
   Span<bool, 2> span = CreateSpan(tensor2d_square);
   BOOST_TEST(span == tensor2d_square);
   BOOST_TEST(span.data() == tensor2d_square.data());
@@ -91,8 +89,7 @@ void TestTensor3D() {
                                   {{7, 8}, {9, 10}, {11, 12}},
                                   {{13, 14}, {15, 16}, {17, 18}},
                                   {{19, 20}, {21, 22}, {23, 24}}};
-  Span<const typename TensorType::value_type, 3> span =
-      CreateSpan(tensor3d_const);
+  Span<const typename TensorType::value_type, 3> span = CreateSpan(tensor3d_const);
   BOOST_TEST(span == tensor3d_const);
   BOOST_TEST(span.data() == tensor3d_const.data());
 }

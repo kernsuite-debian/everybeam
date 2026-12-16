@@ -16,6 +16,7 @@
 #include "../aterms/atermconfig.h"
 #include "../aterms/parsetprovider.h"
 #include "../msreadutils.h"
+#include "../beamformerlofarhba.h"
 
 #include "config.h"
 #include <complex>
@@ -24,7 +25,6 @@
 #include <aocommon/matrix2x2.h>
 #include <aocommon/matrix2x2diag.h>
 
-using aocommon::CoordinateSystem;
 using everybeam::ATermSettings;
 using everybeam::BeamMode;
 using everybeam::BeamNormalisationMode;
@@ -81,7 +81,10 @@ struct ParsetATerms : public ParsetProvider {
 }  // namespace
 
 struct HBAFixture {
-  HBAFixture() : time(4929192878.008341), frequency(138476562.5) {
+  HBAFixture()
+      : time(4929192878.008341),
+        frequency(138476562.5),
+        ncp(Station::Ncp(time)) {
     options.element_response_model = ElementResponseModel::kHamaker;
     ms = casacore::MeasurementSet{LOFAR_HBA_MOCK_MS};
     telescope = Load(ms, options);
@@ -106,6 +109,7 @@ struct HBAFixture {
   casacore::MeasurementSet ms;
   double time;
   double frequency;
+  vector3r_t ncp;
 };
 
 BOOST_FIXTURE_TEST_SUITE(tlofar_hba, HBAFixture)
@@ -122,6 +126,9 @@ BOOST_AUTO_TEST_CASE(load_lofar_hba) {
   // Assert if GetStation(stationd_id) behaves properly
   const LOFAR& lofartelescope = static_cast<const LOFAR&>(*telescope.get());
   BOOST_CHECK_EQUAL(lofartelescope.GetStation(0).GetName(), "CS001HBA0");
+
+  // Assert homegeneity
+  BOOST_CHECK(!telescope->IsHomogeneous());
 }
 
 BOOST_AUTO_TEST_CASE(tile_beam_direction) {
@@ -154,13 +161,16 @@ BOOST_AUTO_TEST_CASE(element_response) {
       {-0.892528, -0.00126278}, {0.0968527, -6.7158e-05});
 
   const Station& station = lofartelescope.GetStation(11);
-  aocommon::MC2x2 element_response =
-      station.ComputeElementResponse(time, frequency, direction, false, true);
+  const std::span frequency_list(&frequency, 1);
+  aocommon::MC2x2 element_response;
+  station.ComputeElementResponse(&element_response, time, frequency_list,
+                                 direction, false, true, ncp);
 
   // Check whether element_response and target_element_response are "equal"
   for (size_t i = 0; i != 4; ++i) {
-    BOOST_CHECK_LT(std::abs(element_response[i] - target_element_response[i]),
-                   1e-6);
+    BOOST_CHECK_LT(
+        std::abs(element_response.Get(i) - target_element_response.Get(i)),
+        1e-6);
   }
 
   // Compute station response for station 63 (see also python/test)
@@ -169,16 +179,96 @@ BOOST_AUTO_TEST_CASE(element_response) {
   vector3r_t direction_s63 = {0.424588, 0.4629957, 0.7780411};
   vector3r_t station0_dir = {0.4083262, 0.5273447, 0.7451022};
   vector3r_t tile0_dir = {0.4083268, 0.5273442, 0.7451022};
-  aocommon::MC2x2 station63_response = station63.Response(
-      time, frequency, direction_s63, frequency, station0_dir, tile0_dir);
+  aocommon::MC2x2 station63_response;
+  station63.Response(&station63_response, time, frequency_list, direction_s63,
+                     std::span(&frequency, 1), station0_dir, tile0_dir, true,
+                     ncp);
 
   aocommon::MC2x2 target_station_response(
       {0.032594235, -0.00023045994}, {0.12204097, -0.00091857865},
       {0.13063535, -0.0010039175}, {-0.029348446, 0.00023882818});
 
   for (size_t i = 0; i != 4; ++i) {
-    BOOST_CHECK_LT(std::abs(station63_response[i] - target_station_response[i]),
-                   1e-6);
+    BOOST_CHECK_LT(
+        std::abs(station63_response.Get(i) - target_station_response.Get(i)),
+        1e-6);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(element_response_multi) {
+  const LOFAR& lofartelescope = static_cast<const LOFAR&>(*telescope.get());
+  // Compute and check the Station::ComputeElementResponse for
+  // a "randomly selected"  station (station 11)
+  // NOTE: this is a regression test in the sense that we only check whether
+  // results are consistently reproduced. Reference solution obtained at
+  // commit sha 70a286e7dace4616417b0e973a624477f15c9ce3
+  //
+  // Direction corresponds to one of the itrf directions of the (16) pixels
+  // target_element_response is the element response corresponding to this
+  // direction
+  vector3r_t direction = {0.397408, 0.527527, 0.750855};
+  aocommon::MC2x2 target_element_response(
+      {-0.164112, -0.000467162}, {-0.843709, -0.00123631},
+      {-0.892528, -0.00126278}, {0.0968527, -6.7158e-05});
+  const std::vector<double> frequency_list({frequency, frequency});
+  const Station& station = lofartelescope.GetStation(11);
+
+  std::vector<aocommon::MC2x2> element_response(frequency_list.size());
+  station.ComputeElementResponse(element_response.data(), time, frequency_list,
+                                 direction, false, true, ncp);
+
+  // Check whether element_response and target_element_response are "equal"
+  for (size_t f = 0; f < frequency_list.size(); f++) {
+    for (size_t i = 0; i != 4; ++i) {
+      BOOST_CHECK_LT(
+          std::abs(element_response[f].Get(i) - target_element_response.Get(i)),
+          1e-6);
+    }
+  }
+
+  // Compute station response for station 63 (see also python/test)
+  const Station& station63 = lofartelescope.GetStation(63);
+
+  vector3r_t direction_s63 = {0.424588, 0.4629957, 0.7780411};
+  vector3r_t station0_dir = {0.4083262, 0.5273447, 0.7451022};
+  vector3r_t tile0_dir = {0.4083268, 0.5273442, 0.7451022};
+
+  // Check the array factor
+  std::vector<aocommon::MC2x2Diag> multi_array_factor(frequency_list.size());
+  station63.ArrayFactor(multi_array_factor.data(), time, frequency_list,
+                        direction_s63, frequency_list, station0_dir, tile0_dir);
+
+  aocommon::MC2x2Diag single_array_factor;
+  std::span single_frequency(&frequency, 1);
+  station63.ArrayFactor(&single_array_factor, time, single_frequency,
+                        direction_s63, single_frequency, station0_dir,
+                        tile0_dir);
+
+  // Check whether computing the array factor for one or multiple frequency is
+  // equivalent
+  for (size_t f = 0; f < frequency_list.size(); f++) {
+    for (size_t i = 0; i < 2; ++i) {
+      BOOST_CHECK_LT(
+          std::abs(multi_array_factor[f].Get(i) - single_array_factor.Get(i)),
+          1e-6);
+    }
+  }
+
+  std::vector<aocommon::MC2x2> station63_response(frequency_list.size());
+  station63.Response(station63_response.data(), time, frequency_list,
+                     direction_s63, frequency_list, station0_dir, tile0_dir,
+                     true, ncp);
+
+  aocommon::MC2x2 target_station_response(
+      {0.032594235, -0.00023045994}, {0.12204097, -0.00091857865},
+      {0.13063535, -0.0010039175}, {-0.029348446, 0.00023882818});
+
+  for (size_t f = 0; f < frequency_list.size(); ++f) {
+    for (size_t i = 0; i != 4; ++i) {
+      BOOST_CHECK_LT(std::abs(station63_response[f].Get(i) -
+                              target_station_response.Get(i)),
+                     1e-6);
+    }
   }
 }
 
@@ -290,46 +380,51 @@ BOOST_AUTO_TEST_CASE(gridded_response) {
   }
 }
 
-BOOST_AUTO_TEST_CASE(point_response_caching) {
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), true);
+BOOST_AUTO_TEST_CASE(hba_multi_freq_compare) {
+  // Setup.
+  const vector3r_t direction = {0.397408, 0.527527, 0.750855};
+  const std::vector<double> frequency_list({frequency, frequency + 2000});
 
-  std::vector<std::complex<float>> point_buffer_1(4);
-  const BeamMode beam_mode = BeamMode::kFull;
-  point_response->Response(beam_mode, point_buffer_1.data(), coord_system.ra,
-                           coord_system.dec, frequency, 23, 0);
+  std::vector<aocommon::MC2x2> multi_buffer(frequency_list.size());
+  std::vector<aocommon::MC2x2> single_buffer(frequency_list.size());
 
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), false);
+  point_response->Response(multi_buffer.data(), BeamMode::kFull, 11,
+                           frequency_list, direction);
 
-  point_response->UpdateTime(time + 100);
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), true);
-  point_response->Response(beam_mode, point_buffer_1.data(), coord_system.ra,
-                           coord_system.dec, frequency, 23, 0);
+  // Check full response.
+  for (size_t f = 0; f < frequency_list.size(); f++) {
+    point_response->Response(single_buffer.data(), BeamMode::kFull, 11,
+                             std::span(&frequency_list[f], 1), direction);
 
-  point_response->SetUpdateInterval(100);
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), true);
-
-  point_response->UpdateTime(time + 100);
-  point_response->Response(beam_mode, point_buffer_1.data(), coord_system.ra,
-                           coord_system.dec, frequency, 23, 0);
-
-  point_response->UpdateTime(time + 199);
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), false);
-  std::vector<std::complex<float>> point_buffer_2(4);
-  point_response->Response(beam_mode, point_buffer_2.data(), coord_system.ra,
-                           coord_system.dec, frequency, 23, 0);
-
-  for (size_t i = 0; i != point_buffer_1.size(); ++i) {
-    BOOST_CHECK_CLOSE(point_buffer_1[i], point_buffer_2[i], 1e-6);
+    for (size_t i = 0; i != 4; ++i) {
+      BOOST_CHECK_CLOSE(multi_buffer[f].Get(i), single_buffer[0].Get(i), 1e-6);
+    }
   }
 
-  point_response->UpdateTime(time + 201);
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), true);
-  point_response->Response(beam_mode, point_buffer_2.data(), coord_system.ra,
-                           coord_system.dec, frequency, 23, 0);
+  // Setup.
+  point_response->Response(multi_buffer.data(), BeamMode::kArrayFactor, 11,
+                           frequency_list, direction);
+  // Check array factor.
+  for (size_t f = 0; f < frequency_list.size(); f++) {
+    point_response->Response(single_buffer.data(), BeamMode::kArrayFactor, 11,
+                             std::span(&frequency_list[f], 1), direction);
 
-  for (size_t i = 0; i != point_buffer_1.size(); ++i) {
-    BOOST_CHECK_PREDICATE(std::not_equal_to<std::complex<float>>(),
-                          (point_buffer_1[i])(point_buffer_2[i]));
+    for (size_t i = 0; i != 4; ++i) {
+      BOOST_CHECK_CLOSE(multi_buffer[f].Get(i), single_buffer[0].Get(i), 1e-6);
+    }
+  }
+
+  // Setup.
+  point_response->Response(multi_buffer.data(), BeamMode::kElement, 11,
+                           frequency_list, direction);
+  // Check element response.
+  for (size_t f = 0; f < frequency_list.size(); f++) {
+    point_response->Response(single_buffer.data(), BeamMode::kElement, 11,
+                             std::span(&frequency_list[f], 1), direction);
+
+    for (size_t i = 0; i != 4; ++i) {
+      BOOST_CHECK_CLOSE(multi_buffer[f].Get(i), single_buffer[0].Get(i), 1e-6);
+    }
   }
 }
 
@@ -341,30 +436,42 @@ BOOST_AUTO_TEST_CASE(gridded_response_array_factor) {
   // tile0 equals station0
   vector3r_t station0 = {0.408326, 0.527345, 0.745102};
   vector3r_t direction_p13 = {0.397408, 0.527527, 0.750855};
-  aocommon::MC2x2 full_beam_p13 = station.Response(
-      time, frequency, direction_p13, frequency, station0, station0);
-  aocommon::MC2x2 element_beam_p13 = station.ComputeElementResponse(
-      time, frequency, direction_p13, false, true);
-  aocommon::MC2x2Diag array_factor_p13 = station.ArrayFactor(
-      time, frequency, direction_p13, frequency, station0, station0);
+  aocommon::MC2x2 full_beam_p13;
+  station.Response(&full_beam_p13, time, std::span(&frequency, 1),
+                   direction_p13, std::span(&frequency, 1), station0, station0,
+                   true, ncp);
+  aocommon::MC2x2 element_beam_p13;
+  station.ComputeElementResponse(&element_beam_p13, time,
+                                 std::span(&frequency, 1), direction_p13, false,
+                                 true, ncp);
+  aocommon::MC2x2Diag array_factor_p13;
+  station.ArrayFactor(&array_factor_p13, time, std::span(&frequency, 1),
+                      direction_p13, std::span(&frequency, 1), station0,
+                      station0);
   aocommon::MC2x2 full_beam_product_p13 = array_factor_p13 * element_beam_p13;
   for (std::size_t i = 0; i < 4; ++i) {
     // Tolerance is a percentage, so 1e-2 --> 1e-4
-    BOOST_CHECK_CLOSE(full_beam_product_p13[i], full_beam_p13[i], 1e-2);
+    BOOST_CHECK_CLOSE(full_beam_product_p13.Get(i), full_beam_p13.Get(i), 1e-2);
   }
 
   vector3r_t direction_p22 = {0.408326, 0.527345, 0.745102};
-  aocommon::MC2x2 full_beam_p22 = station.Response(
-      time, frequency, direction_p22, frequency, station0, station0);
-  aocommon::MC2x2 element_beam_p22 = station.ComputeElementResponse(
-      time, frequency, direction_p22, false, true);
-  aocommon::MC2x2Diag array_factor_p22 = station.ArrayFactor(
-      time, frequency, direction_p22, frequency, station0, station0);
+  aocommon::MC2x2 full_beam_p22;
+  station.Response(&full_beam_p22, time, std::span(&frequency, 1),
+                   direction_p22, std::span(&frequency, 1), station0, station0,
+                   true, ncp);
+  aocommon::MC2x2 element_beam_p22;
+  station.ComputeElementResponse(&element_beam_p22, time,
+                                 std::span(&frequency, 1), direction_p22, false,
+                                 true, ncp);
+  aocommon::MC2x2Diag array_factor_p22;
+  station.ArrayFactor(&array_factor_p22, time, std::span(&frequency, 1),
+                      direction_p22, std::span(&frequency, 1), station0,
+                      station0);
   aocommon::MC2x2 full_beam_product_p22 = array_factor_p22 * element_beam_p22;
 
   for (std::size_t i = 0; i < 4; ++i) {
     // Tolerance is a percentage, so 1e-2 --> 1e-4
-    BOOST_CHECK_CLOSE(full_beam_product_p22[i], full_beam_p22[i], 1e-2);
+    BOOST_CHECK_CLOSE(full_beam_product_p22.Get(i), full_beam_p22.Get(i), 1e-2);
   }
 }
 
@@ -400,9 +507,9 @@ BOOST_AUTO_TEST_CASE(integrated_beam) {
       grid_response->GetIntegratedBufferSize());
   std::vector<double> baseline_weights(
       telescope->GetNrStations() * (telescope->GetNrStations() + 1) / 2, 1.);
-  grid_response->IntegratedResponse(BeamMode::kFull,
-                                    antenna_buffer_integrated.data(), time,
-                                    frequency, 0, 2, baseline_weights);
+  grid_response->IntegratedCorrection(BeamMode::kFull,
+                                      antenna_buffer_integrated.data(), time,
+                                      frequency, 0, 2, baseline_weights, false);
 
   // Just check whether some (rather arbitrary) numbers are reproduced
   BOOST_CHECK_LT(std::abs(antenna_buffer_integrated[10] - 0.0309436), 1e-6);
@@ -415,9 +522,9 @@ BOOST_AUTO_TEST_CASE(integrated_beam) {
   std::vector<double> tarray = {time, time};
   baseline_weights.resize(baseline_weights.size() * tarray.size());
   std::fill(baseline_weights.begin(), baseline_weights.end(), 1.);
-  grid_response->IntegratedResponse(BeamMode::kFull,
-                                    antenna_buffer_integrated.data(), tarray,
-                                    frequency, 0, 2, baseline_weights);
+  grid_response->IntegratedCorrection(BeamMode::kFull,
+                                      antenna_buffer_integrated.data(), tarray,
+                                      frequency, 0, 2, baseline_weights, false);
 
   BOOST_CHECK_LT(std::abs(antenna_buffer_integrated[10] - 0.0309436), 1e-6);
   BOOST_CHECK_LT(std::abs(antenna_buffer_integrated[20] - 0.156267), 1e-6);
@@ -445,14 +552,14 @@ BOOST_AUTO_TEST_CASE(integrated_beam) {
   //
   std::size_t width_pb = 40, height_pb = 40;
   // (0.25 * M_PI / 180.) equals 900asec
-  CoordinateSystem coord_system_pb = {width_pb,
-                                      height_pb,
-                                      coord_system.ra,
-                                      coord_system.dec,
-                                      (0.25 * M_PI / 180.),
-                                      (0.25 * M_PI / 180.),
-                                      coord_system.l_shift,
-                                      coord_system.m_shift};
+  aocommon::CoordinateSystem coord_system_pb = {width_pb,
+                                                height_pb,
+                                                coord_system.ra,
+                                                coord_system.dec,
+                                                (0.25 * M_PI / 180.),
+                                                (0.25 * M_PI / 180.),
+                                                coord_system.l_shift,
+                                                coord_system.m_shift};
 
   std::unique_ptr<GriddedResponse> grid_response_pb =
       telescope->GetGriddedResponse(coord_system_pb);
@@ -461,9 +568,9 @@ BOOST_AUTO_TEST_CASE(integrated_beam) {
       grid_response_pb->GetIntegratedBufferSize());
   std::vector<double> baseline_weights_pb(
       telescope->GetNrStations() * (telescope->GetNrStations() + 1) / 2, 1.);
-  grid_response_pb->IntegratedResponse(BeamMode::kFull,
-                                       antenna_buffer_pb.data(), time,
-                                       frequency, 0, 8, baseline_weights_pb);
+  grid_response_pb->IntegratedCorrection(
+      BeamMode::kFull, antenna_buffer_pb.data(), time, frequency, 0, 8,
+      baseline_weights_pb, false);
   // Check diagonal and off-diagonal term in component 0 and 5 of HMC4x4
   // representation of Mueller matrix
   std::size_t offset_01616 = 16 * width_pb + 16,

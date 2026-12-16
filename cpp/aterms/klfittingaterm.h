@@ -4,12 +4,13 @@
 #ifndef EVERYBEAM_ATERMS_KL_FITTING_ATERM_H_
 #define EVERYBEAM_ATERMS_KL_FITTING_ATERM_H_
 
-#include "atermbase.h"
-
 #include <memory>
 
 #include <schaapcommon/h5parm/h5parm.h>
 #include <aocommon/coordinatesystem.h>
+
+#include "atermbase.h"
+#include "../common/types.h"
 
 namespace everybeam {
 namespace aterms {
@@ -20,7 +21,7 @@ class KlFitter;
  * Class that reads in H5Parm solution files and
  * fits Karhunen-Loève base functions to them\
  */
-class [[gnu::visibility("default")]] KlFittingATerm final : public ATermBase {
+class EVERYBEAM_VISIBLE KlFittingATerm final : public ATermBase {
  public:
   KlFittingATerm(const std::vector<std::string>& station_names_ms,
                  const aocommon::CoordinateSystem& coordinate_system, int order,
@@ -50,7 +51,7 @@ class [[gnu::visibility("default")]] KlFittingATerm final : public ATermBase {
    * @return true Results are updated
    * @return false No need to update the result, cached result can be used
    */
-  bool Calculate(std::complex<float> * buffer, double time, double frequency,
+  bool Calculate(std::complex<float>* buffer, double time, double frequency,
                  size_t field_id, const double* uvw_in_m) override;
 
   /**

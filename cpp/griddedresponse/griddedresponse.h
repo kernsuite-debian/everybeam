@@ -31,9 +31,9 @@ namespace griddedresponse {
  * @brief Virtual base class to compute the gridded response
  *
  */
-class [[gnu::visibility("default")]] GriddedResponse {
+class GriddedResponse {
  public:
-  virtual ~GriddedResponse() {}
+  virtual ~GriddedResponse() = default;
 
   /**
    * @brief Compute the beam for a single station, given a prescribed beam mode.
@@ -49,7 +49,7 @@ class [[gnu::visibility("default")]] GriddedResponse {
    * @param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
    * @param frequency Frequency (Hz)
    */
-  virtual void Response(BeamMode beam_mode, std::complex<float> * destination,
+  virtual void Response(BeamMode beam_mode, std::complex<float>* destination,
                         double time, double freq, size_t station_idx,
                         size_t field_id) = 0;
 
@@ -64,15 +64,17 @@ class [[gnu::visibility("default")]] GriddedResponse {
    * @param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
    * @param frequency Frequency (Hz)
    */
-  virtual void ResponseAllStations(
-      BeamMode beam_mode, std::complex<float> * destination, double time,
-      double frequency, size_t field_id) = 0;
+  virtual void ResponseAllStations(BeamMode beam_mode,
+                                   std::complex<float>* destination,
+                                   double time, double frequency,
+                                   size_t field_id) = 0;
 
   /**
-   * @brief Calculate baseline-integrated (undersampled) beam for a single time
-   * step. This function makes use of @ref MakeIntegratedSnapshot(). Subclasses
-   * may override MakeIntegratedSnapshot() to implement a more efficient
-   * version.
+   * @brief Calculate a grid of baseline-integrated (undersampled) linear or
+   * squared beam correction Mueller matrix for a single
+   * time step. This function makes use of @ref MakeIntegratedSnapshot().
+   * Subclasses may override MakeIntegratedSnapshot() to implement a more
+   * efficient version.
    *
    * @param beam_mode Selects beam mode (element, array factor or full)
    * @param destination Buffer for storing the result, should have size width *
@@ -84,18 +86,21 @@ class [[gnu::visibility("default")]] GriddedResponse {
    * @param baseline_weights Baseline weights, size should equal
    * Telescope::GetNrStations() *  (Telescope::GetNrStations() + 1)/2
    */
-  virtual void IntegratedResponse(BeamMode beam_mode, float* destination,
-                                  double time, double frequency,
-                                  size_t field_id, size_t undersampling_factor,
-                                  const std::vector<double>& baseline_weights);
+  virtual void IntegratedCorrection(BeamMode beam_mode, float* destination,
+                                    double time, double frequency,
+                                    size_t field_id,
+                                    size_t undersampling_factor,
+                                    const std::vector<double>& baseline_weights,
+                                    bool square_mueller);
 
   /**
-   * @brief Calculate baseline-integrated beam over multiple time steps.
+   * @brief Calculate a grid of baseline-integrated linear or squared beam
+   * Mueller matrix correction over multiple time steps.
    * This function makes use of @ref MakeIntegratedSnapshot(). Subclasses
    * may override MakeIntegratedSnapshot() to implement a more efficient
    * version. This function stores all Mueller matrices for the full size
    * image in memory. If this is undesirable, the functions
-   * @ref UndersampledIntegratedResponse() and @ref UpsampleResponse() may
+   * @ref UndersampledIntegratedCorrection() and @ref UpsampleCorrection() may
    * be used.
    *
    * @param beam_mode Selects beam mode (element, array factor or full)
@@ -110,35 +115,37 @@ class [[gnu::visibility("default")]] GriddedResponse {
    * (Telescope::GetNrStations() *  (Telescope::GetNrStations() + 1)/2) *
    * time_array.size()
    */
-  virtual void IntegratedResponse(
-      BeamMode beam_mode, float* destination,
-      const std::vector<double>& time_array, double frequency, size_t field_id,
-      size_t undersampling_factor, const std::vector<double>& baseline_weights);
+  virtual void IntegratedCorrection(BeamMode beam_mode, float* destination,
+                                    const std::vector<double>& time_array,
+                                    double frequency, size_t field_id,
+                                    size_t undersampling_factor,
+                                    const std::vector<double>& baseline_weights,
+                                    bool square_mueller);
 
   /**
-   * Same as @ref IntegratedResponse(), but without performing the upsampling.
+   * Same as @ref IntegratedCorrection(), but without performing the upsampling.
    * This function therefore returns the undersampled data.
-   * Function @ref UpsampleResponse() can be used to upsample the returned
+   * Function @ref UpsampleCorrection() can be used to upsample the returned
    * data. This route is useful for big images, for which it is undesirable to
    * hold all 16 elements of the Mueller matrix in memory at the same time.
-   * @returns The undersampled data, input to @ref UpsampleResponse().
+   * @returns The undersampled data, input to @ref UpsampleCorrection().
    */
-  virtual std::vector<aocommon::HMC4x4> UndersampledIntegratedResponse(
+  virtual std::vector<aocommon::HMC4x4> UndersampledIntegratedCorrection(
       BeamMode beam_mode, const std::vector<double>& time_array,
       double frequency, size_t field_id, size_t undersampling_factor,
-      const std::vector<double>& baseline_weights);
+      const std::vector<double>& baseline_weights, bool square_mueller);
 
   /**
-   * Upsample a single element from an undersampled response.
-   * @param destination Result buffer for one Mueller matrix element of size
-   * Width() x Height().
+   * Upsample a grid with a single element from an undersampled response.
+   * @param destination Result buffer for one Mueller matrix element for a
+   * grid of size Width() x Height().
    * @param element_index Value from 0 to 15 indicating which Mueller matrix to
    * upsample.
    * @param undersampled_beam The previously calculated undersampled response
    * @param undersampling_factor Undersampling factor that was used in the
    * response calculation call.
    */
-  static void UpsampleResponse(
+  EVERYBEAM_PUBLIC_API static void UpsampleCorrection(
       float* destination, size_t element_index, size_t width, size_t height,
       const std::vector<aocommon::HMC4x4>& undersampled_beam,
       size_t undersampling_factor);
@@ -187,7 +194,7 @@ class [[gnu::visibility("default")]] GriddedResponse {
    * @param buffer should be of size width * height * 4 * n_stations.
    */
   void HomogeneousAllStationResponse(BeamMode beam_mode,
-                                     std::complex<float> * buffer, double time,
+                                     std::complex<float>* buffer, double time,
                                      double frequency, size_t field_id);
 
   /**
@@ -198,9 +205,9 @@ class [[gnu::visibility("default")]] GriddedResponse {
    *
    * @param buffer should be of size width * height * 4 * n_stations.
    */
-  void InhomogeneousAllStationResponse(
-      BeamMode beam_mode, std::complex<float> * buffer, double time,
-      double frequency, size_t field_id);
+  void InhomogeneousAllStationResponse(BeamMode beam_mode,
+                                       std::complex<float>* buffer, double time,
+                                       double frequency, size_t field_id);
 
   const telescope::Telescope* telescope_;
   size_t width_, height_;
@@ -208,15 +215,17 @@ class [[gnu::visibility("default")]] GriddedResponse {
 
  private:
   /**
-   * @brief Calculate a baseline-integrated snapshot.
-   * By default, this function will request the response for all antennas and
-   * perform a weighted average. (Partly) homogeneous arrays may implement a
-   * faster implementation by overriding this method.
+   * @brief Calculate a Mueller matrix grid with a baseline-integrated snapshot
+   * of beam correction.
+   * By default, this function will request the response for all antennas, form
+   * the Mueller matrices, square these and perform a weighted average. (Partly)
+   * homogeneous arrays may implement a faster implementation by overriding this
+   * method.
    */
-  virtual void MakeIntegratedSnapshot(
-      BeamMode beam_mode, std::vector<aocommon::HMC4x4> & matrices, double time,
+  virtual void MakeIntegratedCorrectionSnapshot(
+      BeamMode beam_mode, std::vector<aocommon::HMC4x4>& matrices, double time,
       double frequency, size_t field_id,
-      const double* baseline_weights_interval);
+      const double* baseline_weights_interval, bool square_mueller);
 };
 }  // namespace griddedresponse
 }  // namespace everybeam

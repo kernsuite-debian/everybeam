@@ -2,8 +2,11 @@
 # Copyright (C) 2021 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import everybeam as eb
+import os
+
 import numpy as np
+
+import everybeam as eb
 
 """
 Demo script illustrating how the EveryBeam Python

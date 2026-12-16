@@ -14,7 +14,6 @@
 #include <complex>
 #include <cmath>
 
-using aocommon::CoordinateSystem;
 using everybeam::Load;
 using everybeam::Options;
 using everybeam::griddedresponse::GriddedResponse;
@@ -43,12 +42,15 @@ BOOST_AUTO_TEST_CASE(load_mwa) {
   const std::size_t nstations = 128;
   BOOST_CHECK_EQUAL(telescope->GetNrStations(), nstations);
 
+  // Assert homegeneity
+  BOOST_CHECK(telescope->IsHomogeneous());
+
   double time = 4.87541808e+09;
   double frequency = 133794999.99999999;
   std::size_t width(16), height(16);
   double ra(2.18166148), dec(-0.74612826), dl(1. * M_PI / 180.),
       dm(1. * M_PI / 180.), shift_l(0.), shift_m(0.);
-  CoordinateSystem coord_system;
+  aocommon::CoordinateSystem coord_system;
   coord_system.width = width;
   coord_system.height = height;
   coord_system.ra = ra;
@@ -113,14 +115,12 @@ BOOST_AUTO_TEST_CASE(load_mwa) {
   std::unique_ptr<PointResponse> point_response =
       telescope->GetPointResponse(time);
   BOOST_CHECK(nullptr != dynamic_cast<MWAPoint*>(point_response.get()));
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), true);
   // Use ResponseAllStations (should be a repetitive call to Response)
   std::vector<std::complex<float>> point_response_buffer(
       point_response->GetAllStationsBufferSize());
   point_response->ResponseAllStations(beam_mode, point_response_buffer.data(),
                                       coord_system.ra, coord_system.dec,
                                       frequency, 0);
-  BOOST_CHECK_EQUAL(point_response->HasTimeUpdate(), false);
 
   BOOST_CHECK_EQUAL_COLLECTIONS(point_response_buffer.begin(),
                                 point_response_buffer.begin() + 4,

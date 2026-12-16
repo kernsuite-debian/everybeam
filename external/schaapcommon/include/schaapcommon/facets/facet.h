@@ -6,15 +6,16 @@
 
 #include <aocommon/io/serialstreamfwd.h>
 
+#include <cassert>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "boundingbox.h"
 
-namespace schaapcommon {
-namespace facets {
+namespace schaapcommon::facets {
 
 /// Structure for holding ra and dec coordinates.
 struct Coord {
@@ -56,26 +57,22 @@ class Facet {
      * @param width Width of main image (number of pixels).
      * @param height Height of main image (number of pixels).
      */
-    explicit InitializationData(double scale_x, double scale_y, size_t width,
-                                size_t height)
+    explicit InitializationData(double scale_x, double scale_y, size_t width, size_t height)
         : pixel_scale_x(scale_x),
           pixel_scale_y(scale_y),
           image_width(width),
           image_height(height) {}
 
-    Coord phase_centre;    ///< Phase centre of main image.
-    double pixel_scale_x;  ///< Pixel resolution in l-direction (rad).
-    double pixel_scale_y;  ///< Pixel resolution in m-direction (rad).
-    size_t image_width;    ///< Width of main image (number of pixels).
-    size_t image_height;   ///< Height of main image (number of pixels).
-    double l_shift = 0.0;  ///< Shift of phase centre in l-direction (rad)
-    double m_shift = 0.0;  ///< Shift of phase centre in m-direction (rad)
-    double padding =
-        1.0;  ///< Padding factor for the bounding box. Should be >= 1.0.
-    size_t feather_size =
-        0;  ///< Number of pixels added to bounding box for feathering
-    size_t align =
-        1u;  ///< Bounding box alignment. Typically a small power of two.
+    Coord phase_centre;        ///< Phase centre of main image.
+    double pixel_scale_x;      ///< Pixel resolution in l-direction (rad).
+    double pixel_scale_y;      ///< Pixel resolution in m-direction (rad).
+    size_t image_width;        ///< Width of main image (number of pixels).
+    size_t image_height;       ///< Height of main image (number of pixels).
+    double l_shift = 0.0;      ///< Shift of phase centre in l-direction (rad)
+    double m_shift = 0.0;      ///< Shift of phase centre in m-direction (rad)
+    double padding = 1.0;      ///< Padding factor for the bounding box. Should be >= 1.0.
+    size_t feather_size = 0;   ///< Number of pixels added to bounding box for feathering
+    size_t align = 1u;         ///< Bounding box alignment. Typically a small power of two.
     bool make_square = false;  ///< If true, create a square bounding box.
   };
 
@@ -134,8 +131,7 @@ class Facet {
    * intersection point, second > first. If no intersections were found, an
    * empty vector is returned.
    */
-  std::vector<std::pair<int, int>> HorizontalIntersections(
-      const int y_intersect) const;
+  std::vector<std::pair<int, int>> HorizontalIntersections(const int y_intersect) const;
 
   /**
    * Right ascension value that points inside this facet.
@@ -174,9 +170,7 @@ class Facet {
 
   void SetRA(double dir_ra) { dir_.ra = dir_ra; }
   void SetDec(double dir_dec) { dir_.dec = dir_dec; }
-  void SetDirectionLabel(const std::string& direction_label) {
-    direction_label_ = direction_label;
-  }
+  void SetDirectionLabel(const std::string& direction_label) { direction_label_ = direction_label; }
 
   /**
    * Get the trimmed bounding box for the facet.
@@ -208,8 +202,8 @@ class Facet {
    * @return A vector containing the vertices of the intersecting polygon, or an
    * empty vector if there is no overlap.
    */
-  static std::vector<PixelPosition> PolygonIntersection(
-      std::vector<PixelPosition> poly1, std::vector<PixelPosition> poly2);
+  static std::vector<PixelPosition> PolygonIntersection(std::vector<PixelPosition> poly1,
+                                                        std::vector<PixelPosition> poly2);
 
   /**
    * Point-in-polygon: returns true if pixel in polygon (edges included), false
@@ -221,20 +215,48 @@ class Facet {
   void Unserialize(aocommon::SerialIStream& stream);
 
  private:
-  std::vector<Coord> coords_;  ///< Ra+Dec coordinates of the Facet vertices.
-  std::vector<PixelPosition>
-      pixels_;  ///< Pixel coordinates of the Facet vertices.
-  int min_y_;   ///< Minimum y coordinate for all pixels.
-  int max_y_;   ///< Maximum y coordinate for all pixels.
-  Coord dir_;   ///< (Custom) facet direction (ra, dec) in radians.
-  std::string direction_label_;  ///< Description of the facet direction.
-  BoundingBox trimmed_box_;      ///< Aligned bounding box for the pixels only.
-  BoundingBox untrimmed_box_;    ///< Aligned bounding box including padding.
+  std::vector<Coord> coords_;          ///< Ra+Dec coordinates of the Facet vertices.
+  std::vector<PixelPosition> pixels_;  ///< Pixel coordinates of the Facet vertices.
+  int min_y_;                          ///< Minimum y coordinate for all pixels.
+  int max_y_;                          ///< Maximum y coordinate for all pixels.
+  Coord dir_;                          ///< (Custom) facet direction (ra, dec) in radians.
+  std::string direction_label_;        ///< Description of the facet direction.
+  BoundingBox trimmed_box_;            ///< Aligned bounding box for the pixels only.
+  BoundingBox untrimmed_box_;          ///< Aligned bounding box including padding.
   /// Aligned bounding box that has extra zero-padding for the
   /// convolution wrap while feathering
   BoundingBox convolution_box_;
 };
 
-}  // namespace facets
-}  // namespace schaapcommon
+/**
+ * Finds the facet index of the facet containing the specified position, or returns
+ * facets.size() if none of the facets contain the pixel position.
+ */
+inline size_t FindFacet(std::span<const Facet* const> facets, const PixelPosition& pixel) {
+  for (size_t i = 0; i != facets.size(); ++i) {
+    if (facets[i]->Contains(pixel)) return i;
+  }
+  return facets.size();
+}
+
+/**
+ * As the other overload, but first tests the facet specified by `hint`.
+ * If `hint` refers to the correct facet, the search completes immediately.
+ * Otherwise, all remaining facets are searched.
+ */
+inline size_t FindFacet(std::span<const Facet* const> facets, const PixelPosition& pixel,
+                        size_t hint) {
+  assert(hint < facets.size());
+  if (facets[hint]->Contains(pixel)) return hint;
+  for (size_t i = 0; i != hint; ++i) {
+    if (facets[i]->Contains(pixel)) return i;
+  }
+  for (size_t i = hint + 1; i != facets.size(); ++i) {
+    if (facets[i]->Contains(pixel)) return i;
+  }
+  return facets.size();
+}
+
+}  // namespace schaapcommon::facets
+
 #endif

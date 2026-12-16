@@ -3,16 +3,15 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include <xtensor/xarray.hpp>
-#include <xtensor/xadapt.hpp>
-#include <xtensor/xnpy.hpp>
+#include <xtensor/containers/xarray.hpp>
+#include <xtensor/containers/xadapt.hpp>
+#include <xtensor/io/xnpy.hpp>
 
 #include "config.h"
 #include "../aterms/klfittingaterm.h"
 
 #include <aocommon/fits/fitsreader.h>
 
-using aocommon::CoordinateSystem;
 using everybeam::aterms::KlFittingATerm;
 
 BOOST_AUTO_TEST_SUITE(klfittingaterm)
@@ -83,7 +82,7 @@ BOOST_AUTO_TEST_CASE(verify, *boost::unit_test::tolerance(1e-8)) {
   }
 
   // Create aterm with Karhunen-Loève base functions
-  const CoordinateSystem coord_system = {
+  const aocommon::CoordinateSystem coord_system = {
       screen_width, screen_height, ra, dec, dl, dm, 0.0, 0.0};
   // Empty selection of stations will select all stations in h5parm
   std::vector<std::string> station_names = {};

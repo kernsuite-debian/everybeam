@@ -8,45 +8,59 @@
 #define EVERYBEAM_TELESCOPE_PHASEDARRAY_H_
 
 #include <memory>
+#include <vector>
+
+#include <aocommon/banddata.h>
 
 #include <casacore/measures/Measures/MDirection.h>
+#include <casacore/ms/MeasurementSets/MeasurementSet.h>
 
 #include "telescope.h"
 
-#include "../correctionmode.h"
+#include "../beammode.h"
+#include "../msreadutils.h"
 #include "../station.h"
 
 namespace everybeam {
 namespace telescope {
 
-struct MSProperties {
-  double subband_freq;
-  CorrectionMode preapplied_correction_mode = CorrectionMode::kFull;
-  casacore::MDirection delay_dir, tile_beam_dir, preapplied_beam_dir,
-      reference_dir;
-  size_t channel_count;
-  std::vector<double> channel_freqs;
-};
-
 //! PhasedArray telescope class, is parent to OSKAR and LOFAR
-class [[gnu::visibility("default")]] PhasedArray : public Telescope {
+class EVERYBEAM_VISIBLE PhasedArray : public Telescope {
  public:
   /**
-   * @brief Construct a new PhasedArray object
+   * @brief Constructs a PhasedArray object.
    *
-   * @param ms MeasurementSet
-   * @param options telescope options
+   * @param ms MeasurementSet, containing station names and positions.
+   * @param options Telescope configuration options.
    */
   PhasedArray(const casacore::MeasurementSet& ms, const Options& options)
-      : Telescope(ms, options) {
-    stations_.resize(nstations_);
-  };
+      : Telescope(ms.antenna().nrow(), options),
+        stations_(ReadAllStations(ms, GetOptions())) {
+    // For the phased array telescopes that are currently supported, all data is
+    // stored in a single band. The exception is when BDA is used, in which case
+    // any band can be used, so use the first.
+    constexpr size_t band_index = 0;
+    const aocommon::BandData band(ms.spectralWindow(), band_index);
+    channel_frequencies_ = std::vector<double>(band.begin(), band.end());
+    subband_frequency_ =
+        GetOptions().use_channel_frequency ? 0.0 : band.ReferenceFrequency();
+  }
+
+  /**
+   * @brief Constructs a PhasedArray object with specified station positions.
+   *
+   * @param stations Station list.
+   * @param options Telescope configuration options.
+   */
+  PhasedArray(std::vector<std::unique_ptr<Station>> stations,
+              const Options& options)
+      : Telescope(stations.size(), options), stations_(std::move(stations)) {}
 
   std::unique_ptr<griddedresponse::GriddedResponse> GetGriddedResponse(
       const aocommon::CoordinateSystem& coordinate_system) const override;
 
-  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(double time)
-      const override;
+  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
+      double time) const override;
 
   /**
    * @brief Get station by index
@@ -54,50 +68,52 @@ class [[gnu::visibility("default")]] PhasedArray : public Telescope {
    * @return The station with the given index.
    */
   const Station& GetStation(std::size_t station_idx) const {
-    assert(station_idx < nstations_);
+    assert(station_idx < GetNrStations());
     return *stations_[station_idx];
   }
 
-  // Convenience getters (used in pybindings only)
+  casacore::MDirection GetDelayDirection() const { return delay_direction_; }
 
-  //! Get the delay direction
-  casacore::MDirection GetDelayDirection() const {
-    return ms_properties_.delay_dir;
-  }
-
-  //! Get the tile beam direction
-  virtual casacore::MDirection GetTileBeamDirection() const {
-    return ms_properties_.tile_beam_dir;
+  casacore::MDirection GetTileBeamDirection() const {
+    return tile_beam_direction_;
   };
 
-  //! Get the preapplied beam direction
-  virtual casacore::MDirection GetPreappliedBeamDirection() const {
-    return ms_properties_.preapplied_beam_dir;
+  BeamMode GetPreappliedBeamMode() const { return preapplied_beam_mode_; };
+
+  casacore::MDirection GetPreappliedBeamDirection() const {
+    return preapplied_beam_direction_;
   };
 
-  //! Get the subband frequency
-  double GetSubbandFrequency() const { return ms_properties_.subband_freq; };
+  double GetSubbandFrequency() const { return subband_frequency_; };
 
-  //! Get the number of channels
-  size_t GetNrChannels() const { return ms_properties_.channel_count; };
+  size_t GetNrChannels() const { return channel_frequencies_.size(); };
 
-  //! Get the channel frequency given a (zero-based) index
   double GetChannelFrequency(size_t idx) const {
-    assert(idx < ms_properties_.channel_count);
-    return ms_properties_.channel_freqs[idx];
+    assert(idx < channel_frequencies_.size());
+    return channel_frequencies_[idx];
   };
-
-  MSProperties GetMSProperties() const { return ms_properties_; }
 
  protected:
-  static void CalculatePreappliedBeamOptions(
-      const casacore::MeasurementSet& ms, const std::string& data_column_name,
-      casacore::MDirection& preapplied_beam_dir,
-      CorrectionMode& correction_mode);
+  void CalculatePreappliedBeamOptions(const casacore::MeasurementSet& ms);
+  void SetDelayDirection(casacore::MDirection direction) {
+    delay_direction_ = std::move(direction);
+  }
+  void SetTileBeamDirection(casacore::MDirection direction) {
+    tile_beam_direction_ = std::move(direction);
+  }
+  void SetPreappliedBeamDirection(casacore::MDirection direction) {
+    preapplied_beam_direction_ = std::move(direction);
+  }
 
+ private:
   std::vector<std::unique_ptr<Station>> stations_;
+  double subband_frequency_ = 0.0;
+  std::vector<double> channel_frequencies_;
+  casacore::MDirection delay_direction_;
+  casacore::MDirection tile_beam_direction_;
 
-  MSProperties ms_properties_;
+  BeamMode preapplied_beam_mode_ = BeamMode::kNone;
+  casacore::MDirection preapplied_beam_direction_;
 };
 }  // namespace telescope
 }  // namespace everybeam

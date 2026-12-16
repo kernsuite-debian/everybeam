@@ -1,9 +1,9 @@
 #include "fourierfitter.h"
 
-#include <xtensor/xadapt.hpp>
+#include <xtensor/containers/xadapt.hpp>
+#include <xtensor/core/xvectorize.hpp>
 #include <xtensor-blas/xlinalg.hpp>
 #include <xtensor-fftw/basic.hpp>
-#include <xtensor/xvectorize.hpp>
 
 namespace everybeam {
 namespace aterms {

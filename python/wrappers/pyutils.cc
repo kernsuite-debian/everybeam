@@ -14,7 +14,6 @@
 #include <aocommon/coordinatesystem.h>
 
 namespace py = pybind11;
-using aocommon::CoordinateSystem;
 using everybeam::BeamMode;
 using everybeam::BeamNormalisationMode;
 using everybeam::cart2thetaphi;
@@ -84,8 +83,8 @@ void init_utils(py::module& m) {
       py::arg("theta"), py::arg("phi"));
 
   // Bindings for CoordinateSystem struct
-  py::class_<CoordinateSystem>(m, "GridSettings",
-                               R"pbdoc(
+  py::class_<aocommon::CoordinateSystem>(m, "GridSettings",
+                                         R"pbdoc(
         Specifying the grid on which the Telescope can request
         a gridded_response or undersampled_response.
 
@@ -99,37 +98,37 @@ void init_utils(py::module& m) {
         Parameters
         ----------
        )pbdoc")
-      .def_readwrite("width", &CoordinateSystem::width,
+      .def_readwrite("width", &aocommon::CoordinateSystem::width,
                      R"pbdoc(
         int: Width of grid in pixels.
        )pbdoc")
-      .def_readwrite("height", &CoordinateSystem::height,
+      .def_readwrite("height", &aocommon::CoordinateSystem::height,
                      R"pbdoc(
         int: Height of grid in pixels.
        )pbdoc")
-      .def_readwrite("ra", &CoordinateSystem::ra,
+      .def_readwrite("ra", &aocommon::CoordinateSystem::ra,
                      R"pbdoc(
         double: Right ascension (pointing direction) of telescope [rad].
        )pbdoc")
-      .def_readwrite("dec", &CoordinateSystem::dec,
+      .def_readwrite("dec", &aocommon::CoordinateSystem::dec,
                      R"pbdoc(
         double: Declination (pointing direction) of telescope [rad].
        )pbdoc")
-      .def_readwrite("dl", &CoordinateSystem::dl,
+      .def_readwrite("dl", &aocommon::CoordinateSystem::dl,
                      R"pbdoc(
         double: Grid spacing in RA direction [rad],
         dl is the direction cosine of the delta right ascension
        )pbdoc")
-      .def_readwrite("dm", &CoordinateSystem::dm,
+      .def_readwrite("dm", &aocommon::CoordinateSystem::dm,
                      R"pbdoc(
         double: Grid spacing in Dec direction [rad], where
         dm is the direction cosine of the delta declination.
        )pbdoc")
-      .def_readwrite("l_shift", &CoordinateSystem::l_shift,
+      .def_readwrite("l_shift", &aocommon::CoordinateSystem::l_shift,
                      R"pbdoc(
         double: Shift in l from pointing direction to grid center [rad].
        )pbdoc")
-      .def_readwrite("m_shift", &CoordinateSystem::m_shift,
+      .def_readwrite("m_shift", &aocommon::CoordinateSystem::m_shift,
                      R"pbdoc(
         double: Shift in m from pointing direction to grid center [rad].
        )pbdoc");
@@ -205,8 +204,8 @@ void init_utils(py::module& m) {
        )pbdoc")
       .def_readwrite("coeff_path", &Options::coeff_path,
                      R"pbdoc(
-        str: Full path to coefficients file (MWA) or path to directory where
-        coefficient files can be found (LOFAR LOBEs model)
+        str: Full path to coefficients file (MWA), grid file (EEP) or path to
+        directory where coefficient files can be found (LOFAR LOBEs model)
        )pbdoc")
       // [TODO] MWA specific
       // .def_readwrite("frequency_interpolation",
@@ -228,5 +227,9 @@ void init_utils(py::module& m) {
       .def_readwrite("element_response_model", &Options::element_response_model,
                      R"pbdoc(
         ElementResponseModel: Element response model.
+       )pbdoc")
+      .def_readwrite("max_l", &Options::max_l,
+                     R"pbdoc(
+        Max order of spherical harmonics coefficients.
        )pbdoc");
 }

@@ -3,51 +3,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-    Script converts LOBEs simulation data to a coefficient file, by fitting spherical harmonics to
-    the simulated data. In order to run this script, please make sure
-    that the everybeam shared library is on your LD_LIBRARY_PATH and on your PYTHONPATH, See below for
-    example export commands:
-    - export LD_LIBRARY_PATH=~/opt/everybeam/lib:$LD_LIBRARY_PATH
-    - export PYTHONPATH=/home~/opt/everybeam/lib/python3.6/site-packages:$PYTHONPATH
+Script converts LOBEs simulation data to a coefficient file, by fitting spherical harmonics to
+the simulated data. In order to run this script, please make sure
+that the everybeam shared library is on your LD_LIBRARY_PATH and on your PYTHONPATH, See below for
+example export commands:
+- export LD_LIBRARY_PATH=~/opt/everybeam/lib:$LD_LIBRARY_PATH
+- export PYTHONPATH=/home~/opt/everybeam/lib/python3.6/site-packages:$PYTHONPATH
 
-    Script can handle two ways of providing the input data:
+Script can handle two ways of providing the input data:
 
-    1. station coordinates and simulated results for all frequencies are provided in one HDF5 file
-    2. simulated results are provided in a separate MATLAB file per frequency. Station coordinates
-    are provided in a separate MATLAB file or retrieved using the lofarantpos tool.
+1. station coordinates and simulated results for all frequencies are provided in one HDF5 file
+2. simulated results are provided in a separate MATLAB file per frequency. Station coordinates
+are provided in a separate MATLAB file or retrieved using the lofarantpos tool.
 """
 
+import glob
+import os
+
+import h5py
 import numpy as np
 from scipy.constants import speed_of_light
 from scipy.io import loadmat
+
 from everybeam.lobes import F4far_new
-import h5py
-import os, glob
-
-
-def read_lofar_antenna_positions(station):
-    """
-    Get antenna positions in local p,q coordinate system [m]
-    within LOFAR station using lofarantpos tool.
-
-    Please note that this function requires lofarantpos to be installed.
-    https://pypi.org/project/lofarantpos/
-
-    Parameters
-    ----------
-    station : str
-        LOFAR station name
-
-    Returns
-    -------
-    np.2darray
-        Numpy array (2, nantenna) of p,q-coordinates [m]
-    """
-
-    from lofarantpos.db import LofarAntennaDatabase
-
-    db = LofarAntennaDatabase()
-    return db.antenna_pqr(station)[:, :2].T
 
 
 def read_coordinates_from_file(path):
@@ -261,39 +239,6 @@ def extract_electromagnetic_field(V_pol, weights=None):
         return np.concatenate((Etheta, Ephi), axis=2), None
 
 
-def apply_phasor(v_pol1, v_pol2, freqs, positions, x, y):
-    """
-    Apply phasor to simulated electromagnetic field.
-
-    Parameters
-    ----------
-    v_pol1 : np.ndarray
-        Differential voltage X-polarization,
-        (#elements, 2, #theta, #phi, #freqs)
-    v_pol2 : np.ndarray
-        Differential voltage X-polarization,
-        (#elements, 2, #theta, #phi, #freqs)
-    freqs : np.1darray
-        Frequencies [Hz]
-    positions : np.2darray
-        Local (p,q)-coordinates of elements [m]
-    x : np.1darray
-        Cartesian x-coordinate of (theta, phi) system
-    y : np.1darray
-        Cartesion y-coordinate of (theta, phi) system
-    """
-
-    K = 2.0 * np.pi * freqs / speed_of_light
-    dirs = np.array([x, y])
-
-    distance_diff = np.tensordot(positions, dirs, ((0,), (0,)))
-    phase_diff = np.multiply.outer(distance_diff, K)
-    phasor = np.exp(-1j * phase_diff)
-
-    v_pol1[:] *= phasor[:, np.newaxis, ...]
-    v_pol2[:] *= phasor[:, np.newaxis, ...]
-
-
 def compute_polyomial_expansion(theta, phi, nmax, weights=None):
     """
     Compute the (Legendre) polynomial expansion
@@ -396,7 +341,6 @@ def fit_and_write_lobes_coeffs(
     theta,
     phi,
     freq,
-    positions,
     v_pol1,
     v_pol2,
     nmax,
@@ -414,8 +358,6 @@ def fit_and_write_lobes_coeffs(
         1d array of elevation angle coordinates [rad]
     freq : np.1darray
         Array with frequencies [Hz]
-    positions : np.2darray
-        Element coordinates in local east-north system [m]
     v_pol1 : np.5darray
         Simulated voltage pattern for X-polarisation, is expected to have
         shape (#antenna elements, 2, #theta, #phi, #freqs)
@@ -444,10 +386,6 @@ def fit_and_write_lobes_coeffs(
 
     x = sintheta.T * cosphi
     y = sintheta.T * sinphi
-
-    # NOTE: Always check that freqs are in Hz
-    if positions is not None:
-        apply_phasor(v_pol1, v_pol2, freq, positions, x, y)
 
     # X/Y-polarization
     E1, E1w = extract_electromagnetic_field(v_pol1, weights=weights)
@@ -533,11 +471,6 @@ def main():
         outpath = "/var/scratch/maljaars/data/LOBES/core-station-coeffs"
         outfile = f"LOBES_{station}LBA.h5"
         outfile = os.path.join(outpath, outfile)
-
-        # Read positions from file
-        # positions = read_coordinates_from_file(path)
-        # Use lofarantpos to read coordinates
-        positions = read_lofar_antenna_positions(f"{station}LBA")
         simdata = read_simulation_files(path)
 
         (
@@ -547,7 +480,6 @@ def main():
             simdata["theta"],
             simdata["phi"],
             simdata["freq"],
-            positions,
             simdata["v_pol1"],
             simdata["v_pol2"],
             nmax,

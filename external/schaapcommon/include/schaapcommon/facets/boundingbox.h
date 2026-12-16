@@ -17,23 +17,19 @@ struct PixelPosition {
 
   constexpr PixelPosition(int _x, int _y) : x(_x), y(_y) {}
 
-  constexpr friend PixelPosition operator+(const PixelPosition& a,
-                                           const PixelPosition& b) {
+  constexpr friend PixelPosition operator+(const PixelPosition& a, const PixelPosition& b) {
     return {a.x + b.x, a.y + b.y};
   }
 
-  constexpr friend PixelPosition operator-(const PixelPosition& a,
-                                           const PixelPosition& b) {
+  constexpr friend PixelPosition operator-(const PixelPosition& a, const PixelPosition& b) {
     return {a.x - b.x, a.y - b.y};
   }
 
-  constexpr friend bool operator==(const PixelPosition& a,
-                                   const PixelPosition& b) {
+  constexpr friend bool operator==(const PixelPosition& a, const PixelPosition& b) {
     return (a.x == b.x) && (a.y == b.y);
   }
 
-  constexpr friend bool operator!=(const PixelPosition& a,
-                                   const PixelPosition& b) {
+  constexpr friend bool operator!=(const PixelPosition& a, const PixelPosition& b) {
     return (a.x != b.x) || (a.y != b.y);
   }
 
@@ -58,21 +54,18 @@ class BoundingBox {
    * @c true. This is e.g. useful when performing a convolution and padded
    * space is required to take wrapping into account.
    */
-  explicit BoundingBox(const std::vector<PixelPosition>& pixels, size_t align,
-                       bool make_square, size_t extra_space, size_t full_width,
-                       size_t full_height, bool always_pad);
+  explicit BoundingBox(const std::vector<PixelPosition>& pixels, size_t align, bool make_square,
+                       size_t extra_space, size_t full_width, size_t full_height, bool always_pad);
 
-  explicit BoundingBox(const std::vector<PixelPosition>& pixels,
-                       size_t align = 1, bool make_square = false)
+  explicit BoundingBox(const std::vector<PixelPosition>& pixels, size_t align = 1,
+                       bool make_square = false)
       : BoundingBox(pixels, align, make_square, 0, 0, 0, false) {}
 
-  constexpr friend bool operator==(const BoundingBox& lhs,
-                                   const BoundingBox& rhs) {
+  constexpr friend bool operator==(const BoundingBox& lhs, const BoundingBox& rhs) {
     return lhs.min_ == rhs.min_ && lhs.max_ == rhs.max_;
   }
 
-  constexpr friend bool operator!=(const BoundingBox& lhs,
-                                   const BoundingBox& rhs) {
+  constexpr friend bool operator!=(const BoundingBox& lhs, const BoundingBox& rhs) {
     return !(lhs == rhs);
   }
 
@@ -98,17 +91,14 @@ class BoundingBox {
   /**
    * Return the centre x and y of the bounding box.
    */
-  PixelPosition Centre() const {
-    return {(min_.x + max_.x) / 2, (min_.y + max_.y) / 2};
-  }
+  PixelPosition Centre() const { return {(min_.x + max_.x) / 2, (min_.y + max_.y) / 2}; }
 
   /**
    * Returns true if the bounding box contains the pixel, otherwise return
    * false
    */
   bool Contains(const PixelPosition& pixel) const {
-    return (min_.x <= pixel.x) && (min_.y <= pixel.y) && (max_.x > pixel.x) &&
-           (max_.y > pixel.y);
+    return (min_.x <= pixel.x) && (min_.y <= pixel.y) && (max_.x > pixel.x) && (max_.y > pixel.y);
   }
 
   void Serialize(aocommon::SerialOStream& stream) const;

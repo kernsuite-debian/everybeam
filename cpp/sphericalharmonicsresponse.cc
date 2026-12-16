@@ -1,54 +1,27 @@
-// Copyright (C) 2023 ASTRON (Netherlands Institute for Radio Astronomy)
+// Copyright (C) 2026 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "sphericalharmonicsresponse.h"
 
 #include <array>
-#include <filesystem>
 
 #include <H5Cpp.h>
 
 #include "common/mathutils.h"
 #include "common/sphericalharmonics.h"
 #include "sphericalharmonicsresponsefixeddirection.h"
+#include "h5.h"
 
 namespace everybeam {
 
 namespace {
-H5::H5File OpenH5File(const std::string& coefficients_file) {
-  if (!std::filesystem::exists(coefficients_file)) {
-    throw std::runtime_error("Coefficients file " + coefficients_file +
-                             " does not exist.");
-  }
-
-  H5::H5File h5file;
-  try {
-    h5file.openFile(coefficients_file.c_str(), H5F_ACC_RDONLY);
-  } catch (const H5::FileIException& e) {
-    throw std::runtime_error("Could not open coefficients file: " +
-                             coefficients_file);
-  }
-
-  return h5file;
-}
-
-H5::DataSet OpenDataSet(H5::H5File& h5file, const std::string& name) {
-  try {
-    return h5file.openDataSet(name);
-  } catch (H5::Exception& exception) {
-    throw std::runtime_error("Error reading dataset " + name + " from " +
-                             h5file.getFileName() + ": " +
-                             exception.getDetailMsg());
-  }
-}
-
 template <typename... Types>
 void ReadDataSet(H5::DataSet& dataset, Types... arguments) {
   try {
     dataset.read(arguments...);
   } catch (H5::Exception& exception) {
-    throw std::runtime_error("Error reading HDF5 dataset : " +
-                             exception.getDetailMsg());
+    throw std::invalid_argument("Error reading HDF5 dataset : " +
+                                exception.getDetailMsg());
   }
 }
 
@@ -60,12 +33,12 @@ xt::xtensor<std::complex<double>, 4> ReadCoefficients(
   h5_complex_double_type.insertMember("i", sizeof(double),
                                       H5::PredType::NATIVE_DOUBLE);
 
-  H5::DataSet dataset = OpenDataSet(h5file, "coefficients");
+  H5::DataSet dataset = everybeam::h5::OpenDataSet(h5file, "coefficients");
   H5::DataSpace dataspace = dataset.getSpace();
 
   const int n_dimensions = dataspace.getSimpleExtentNdims();
   if (n_dimensions != 4) {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Coefficient file " + h5file.getFileName() +
         " has invalid number of dimensions: " + std::to_string(n_dimensions));
   }
@@ -77,7 +50,7 @@ xt::xtensor<std::complex<double>, 4> ReadCoefficients(
   if (element_index) {
     // Define the part of the coefficients to read.
     if (*element_index >= h5shape[2]) {
-      throw std::runtime_error(
+      throw std::invalid_argument(
           "Element index " + std::to_string(*element_index) +
           " not found in coefficient file " + h5file.getFileName());
     }
@@ -103,12 +76,12 @@ xt::xtensor<std::complex<double>, 4> ReadCoefficients(
 }
 
 xt::xtensor<double, 1> ReadFrequencies(H5::H5File& h5file) {
-  H5::DataSet dataset = OpenDataSet(h5file, "frequencies");
+  H5::DataSet dataset = everybeam::h5::OpenDataSet(h5file, "frequencies");
   H5::DataSpace dataspace = dataset.getSpace();
 
   const int n_dimensions = dataspace.getSimpleExtentNdims();
   if (n_dimensions != 1) {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         "Coefficient file " + h5file.getFileName() +
         " has invalid number of dimensions for frequencies. (" +
         std::to_string(n_dimensions) + " should be 1).");
@@ -121,8 +94,8 @@ xt::xtensor<double, 1> ReadFrequencies(H5::H5File& h5file) {
   // Check if 'frequencies' is sorted and does not contain duplicates.
   for (std::size_t i = 1; i < frequencies.size(); ++i) {
     if (frequencies(i - 1) >= frequencies(i)) {
-      throw std::runtime_error("Frequencies in coefficient file " +
-                               h5file.getFileName() + " are not sorted.");
+      throw std::invalid_argument("Frequencies in coefficient file " +
+                                  h5file.getFileName() + " are not sorted.");
     }
   }
 
@@ -130,22 +103,22 @@ xt::xtensor<double, 1> ReadFrequencies(H5::H5File& h5file) {
 }
 
 xt::xtensor<int, 2> ReadNms(H5::H5File& h5file) {
-  H5::DataSet dataset = OpenDataSet(h5file, "nms");
+  H5::DataSet dataset = everybeam::h5::OpenDataSet(h5file, "nms");
   H5::DataSpace dataspace = dataset.getSpace();
 
   const int n_dimensions = dataspace.getSimpleExtentNdims();
   if (n_dimensions != 2) {
-    throw std::runtime_error("Coefficient file " + h5file.getFileName() +
-                             " has invalid number of dimensions " +
-                             std::to_string(n_dimensions) + " for NMS.");
+    throw std::invalid_argument("Coefficient file " + h5file.getFileName() +
+                                " has invalid number of dimensions " +
+                                std::to_string(n_dimensions) + " for NMS.");
   }
 
   std::array<hsize_t, 2> h5shape;
   dataspace.getSimpleExtentDims(h5shape.data(), nullptr);
   if (h5shape[1] != 3) {
-    throw std::runtime_error("Coefficient file " + h5file.getFileName() +
-                             " has invalid size " + std::to_string(h5shape[1]) +
-                             " for second NMS dimension.");
+    throw std::invalid_argument(
+        "Coefficient file " + h5file.getFileName() + " has invalid size " +
+        std::to_string(h5shape[1]) + " for second NMS dimension.");
   }
 
   xt::xtensor<int, 2> nms{std::array<std::size_t, 2>{h5shape[0], h5shape[1]}};
@@ -159,7 +132,7 @@ SphericalHarmonicsResponse::SphericalHarmonicsResponse(
     const std::string& coefficients_file,
     std::optional<std::size_t> element_index)
     : element_index_(element_index) {
-  H5::H5File h5file = OpenH5File(coefficients_file);
+  H5::H5File h5file = everybeam::h5::OpenFile(coefficients_file);
   coefficients_ = ReadCoefficients(h5file, element_index);
   frequencies_ = ReadFrequencies(h5file);
   nms_ = ReadNms(h5file);
@@ -168,8 +141,8 @@ SphericalHarmonicsResponse::SphericalHarmonicsResponse(
   if ((coefficients_.shape(0) != 2) ||
       (coefficients_.shape(1) != frequencies_.shape(0)) ||
       (coefficients_.shape(3) != nms_.shape(0))) {
-    throw std::runtime_error("Inconsistent shape(s) in coefficient file " +
-                             coefficients_file);
+    throw std::invalid_argument("Inconsistent shape(s) in coefficient file " +
+                                coefficients_file);
   }
 }
 
@@ -220,10 +193,10 @@ aocommon::MC2x2 SphericalHarmonicsResponse::ComputeResponse(
     std::complex<double> q3;
     std::tie(q2, q3) =
         common::F4far_new(nms_(i, 2), nms_(i, 1), nms_(i, 0), theta, phi);
-    response[0] += q2 * c0;  // xx
-    response[1] += q3 * c0;  // xy
-    response[2] += q2 * c1;  // yx
-    response[3] += q3 * c1;  // yy
+
+    //                                         xx, xy, yx, yy
+    response += ElementProduct(aocommon::MC2x2(q2, q3, q2, q3),
+                               aocommon::MC2x2(c0, c0, c1, c1));
   }
 
   return response;

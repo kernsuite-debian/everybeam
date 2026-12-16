@@ -1,0 +1,17 @@
+{
+  "name": "EveryBeam Ubuntu 24.04 Base",
+  "build": {
+    "dockerfile": "../docker/ubuntu_24_04_base",
+    "context": ".."
+  },
+  "workspaceFolder": "/workspaces/EveryBeam",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/EveryBeam,type=bind,consistency=cached",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools"
+      ]
+    }
+  }
+}

@@ -2,10 +2,13 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from everybeam import load_telescope, LOFAR, Options, thetaphi2cart
+import logging
+import os
+
 import matplotlib.pyplot as plt
 import numpy as np
-import logging
+
+from everybeam import LOFAR, Options, load_telescope, thetaphi2cart
 
 """
 Demo script illustrating how the EveryBeam Python

@@ -1,150 +1,83 @@
 #ifndef AOCOMMON_LOGGER_H_
 #define AOCOMMON_LOGGER_H_
 
-#include <sstream>
+#include <sys/time.h>
+#include <sys/resource.h>
+
 #include <iostream>
-
 #include <mutex>
+#include <sstream>
 
+#include <boost/algorithm/string.hpp>
 #include <boost/date_time/posix_time/posix_time.hpp>
 
 namespace aocommon {
+enum class LogLevel { kFatal = 4, kError = 3, kWarning = 2, kInfo = 1, kDebug = 0 };
 
-class Logger {
- public:
-  enum LoggerLevel {
-    kNoLevel = 5,
-    kFatalLevel = 4,
-    kErrorLevel = 3,
-    kWarningLevel = 2,
-    kInfoLevel = 1,
-    kDebugLevel = 0
-  };
+enum class LogVerbosityLevel { kQuiet, kNormal, kVerbose };
 
-  enum VerbosityLevel { kQuietVerbosity, kNormalVerbosity, kVerboseVerbosity };
+inline LogVerbosityLevel StringToLogVerbosityLevel(std::string verbosity_string) {
+  boost::algorithm::to_upper(verbosity_string);
+  if (verbosity_string == "NORMAL")
+    return LogVerbosityLevel::kNormal;
+  else if (verbosity_string == "QUIET")
+    return LogVerbosityLevel::kQuiet;
+  else if (verbosity_string == "VERBOSE")
+    return LogVerbosityLevel::kVerbose;
+  else
+    throw std::runtime_error(
+        "Invalid log verbosity level: expected 'normal', 'quiet' or 'verbose'");
+}
 
-  template <LoggerLevel Level>
-  class LogWriter {
-   public:
-    /**
-     * @brief Construct a new Log Writer object. Requires explicitly specifying
-     * the output stream object, to enable testing. Internal to the @ref Logger
-     * class, only std::cout will be used.
-     */
-    explicit LogWriter(std::ostream& output)
-        : output_(output), at_new_line_(true) {}
+// Forward declare functions used in LogReceiver, which use Logger.
+static LogLevel GetLogLevel();
+static bool GetLogTime();
+static bool GetLogMemory();
 
-    LogWriter& operator<<(const std::string& str) {
-      std::lock_guard<std::mutex> lock(mutex_);
-      size_t start = 0;
-      size_t end;
-      while (std::string::npos != (end = str.find('\n', start))) {
-        OutputLinePart(str.substr(start, end - start + 1), true);
-        start = end + 1;
-      }
-      OutputLinePart(str.substr(start, str.size() - start), false);
-      return *this;
-    }
-    LogWriter& operator<<(const char* str) {
-      (*this) << std::string(str);
-      return *this;
-    }
-    LogWriter& operator<<(const char c) {
-      std::lock_guard<std::mutex> lock(mutex_);
-      OutputLinePart(std::string(1, c), c == '\n');
-      return *this;
-    }
-    template <typename S>
-    LogWriter& operator<<(const S& str) {
-      std::ostringstream stream;
-      stream << str;
-      (*this) << stream.str();
-      return *this;
-    }
-    void Flush() {
-      std::lock_guard<std::mutex> lock(mutex_);
-      output_.flush();
-    }
-
-   private:
-    std::mutex mutex_;
-    std::ostream& output_;
-    bool at_new_line_;
-
-    void OutputLinePart(const std::string& str, bool ends_with_cr) {
-      if ((int)cout_level_ <= (int)Level && !str.empty()) {
-        if (at_new_line_ && log_time_) OutputTime(output_);
-        output_ << str;
-        at_new_line_ = ends_with_cr;
-      }
-    }
-  };
-
-  static void SetVerbosity(VerbosityLevel verbosity_level) {
-    switch (verbosity_level) {
-      case kQuietVerbosity:
-        cout_level_ = kErrorLevel;
-        break;
-      case kNormalVerbosity:
-        cout_level_ = kInfoLevel;
-        break;
-      case kVerboseVerbosity:
-        cout_level_ = kDebugLevel;
-        break;
-    }
-  }
-
-  static bool IsVerbose() { return cout_level_ == kDebugLevel; }
-
-  static void SetLogTime(bool log_time) { log_time_ = log_time; }
-
-  static bool LogTime() { return log_time_; }
-
-  static inline LogWriter<kDebugLevel> Debug{std::cout};
-  static inline LogWriter<kInfoLevel> Info{std::cout};
-  static inline LogWriter<kWarningLevel> Warn{std::cout};
-  static inline LogWriter<kErrorLevel> Error{std::cout};
-  static inline LogWriter<kFatalLevel> Fatal{std::cout};
-
- private:
-  Logger() = default;
-
-  static void OutputTime(std::ostream& output) {
-    boost::posix_time::ptime t(boost::posix_time::microsec_clock::local_time());
-    const std::string str = boost::posix_time::to_simple_string(t);
-    output << str << ' ';
-  }
-
-  static inline LoggerLevel cout_level_ = LoggerLevel::kInfoLevel;
-
-  static inline bool log_time_ = false;
-};
-
+/// A LogReceiver outputs log messages to a specified output stream.
 class LogReceiver {
  public:
-  LogReceiver()
-      : Fatal(this), Error(this), Warn(this), Info(this), Debug(this) {}
+  LogReceiver(std::ostream& output = std::cout)
+      : Fatal(this, LogLevel::kFatal),
+        Error(this, LogLevel::kError),
+        Warn(this, LogLevel::kWarning),
+        Info(this, LogLevel::kInfo),
+        Debug(this, LogLevel::kDebug),
+        output_(&output),
+        at_new_line_(true) {}
+
+  LogReceiver(const LogReceiver&) = delete;
+  LogReceiver& operator=(const LogReceiver&) = delete;
+
+  LogReceiver(LogReceiver&& other) : LogReceiver(*other.output_) {
+    // Moving other.mutex_ is impossible.
+    at_new_line_ = other.at_new_line_;
+  }
+  LogReceiver& operator=(LogReceiver&& other) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    // Moving other.mutex_ is impossible.
+    output_ = other.output_;
+    at_new_line_ = other.at_new_line_;
+    return *this;
+  }
+
   virtual ~LogReceiver() = default;
 
-  template <enum Logger::LoggerLevel Level>
+  /// A LevelReceiver handles logging for a specific log level.
+  /// It forwards the logged messages to its parent LogReceiver.
   class LevelReceiver {
    public:
-    LevelReceiver(LogReceiver* parent) : parent_(parent) {}
+    LevelReceiver(LogReceiver* parent, LogLevel level) : parent_(parent), level_(level) {}
     LevelReceiver& operator<<(const std::string& str) {
-      size_t start = 0, end;
-      while (std::string::npos != (end = str.find('\n', start))) {
-        parent_->Output(Level, str.substr(start, end - start + 1));
-        start = end + 1;
-      }
-      parent_->Output(Level, str.substr(start, str.size() - start));
+      parent_->Output(level_, str);
       return *this;
     }
     LevelReceiver& operator<<(const char* str) {
-      (*this) << std::string(str);
+      parent_->Output(level_, std::string(str));
       return *this;
     }
-    LevelReceiver& operator<<(const char c) {
-      parent_->Output(Level, std::string(1, c));
+    LevelReceiver& operator<<(char c) {
+      parent_->Output(level_, std::string(1, c));
       return *this;
     }
     template <typename S>
@@ -154,50 +87,127 @@ class LogReceiver {
       (*this) << stream.str();
       return *this;
     }
+    void Flush() { parent_->Flush(level_); }
 
    private:
     LogReceiver* parent_;
-  };  // end of class LevelReceiver
+    LogLevel level_;
+  };
 
-  LevelReceiver<Logger::kFatalLevel> Fatal;
-  LevelReceiver<Logger::kErrorLevel> Error;
-  LevelReceiver<Logger::kWarningLevel> Warn;
-  LevelReceiver<Logger::kInfoLevel> Info;
-  LevelReceiver<Logger::kDebugLevel> Debug;
+  LevelReceiver Fatal;
+  LevelReceiver Error;
+  LevelReceiver Warn;
+  LevelReceiver Info;
+  LevelReceiver Debug;
+
+  void SetStream(std::ostream& output) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    output_ = &output;
+  }
 
  protected:
-  virtual void Output(enum Logger::LoggerLevel level,
-                      const std::string& str) = 0;
+  virtual void Output(LogLevel level, const std::string& str) {
+    if (int(GetLogLevel()) <= int(level) && !str.empty()) {
+      std::unique_lock<std::mutex> lock(mutex_);
+      size_t start = 0;
+      size_t end;
+      while (std::string::npos != (end = str.find('\n', start))) {
+        OutputLinePart(str.substr(start, end - start + 1), true);
+        start = end + 1;
+      }
+      OutputLinePart(str.substr(start, str.size() - start), false);
+    }
+  }
 
-  void Forward(enum Logger::LoggerLevel level, const std::string& str) {
-    switch (level) {
-      case Logger::kFatalLevel:
-        Logger::Fatal << str;
+  /// Flushes all logs to the output stream.
+  virtual void Flush([[maybe_unused]] LogLevel level) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    output_->flush();
+  }
+
+ private:
+  void OutputLinePart(const std::string& str, bool ends_with_cr) {
+    if (!str.empty()) {
+      if (at_new_line_) {
+        if (GetLogTime()) OutputTime();
+        if (GetLogMemory()) OutputMemory();
+      }
+      (*output_) << str;
+      at_new_line_ = ends_with_cr;
+    }
+  }
+
+  void OutputTime() {
+    boost::posix_time::ptime t(boost::posix_time::microsec_clock::local_time());
+    const std::string str = boost::posix_time::to_simple_string(t);
+    (*output_) << str << ' ';
+  }
+
+  void OutputMemory() {
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    (*output_) << '[' << usage.ru_maxrss / 1000000ul << " GB] ";
+  }
+
+  std::mutex mutex_;      // Serializes all operations on output_.
+  std::ostream* output_;  // Non-owning pointer.
+  bool at_new_line_;
+};
+
+class Logger {
+ public:
+  static void SetVerbosity(LogVerbosityLevel verbosity_level) {
+    switch (verbosity_level) {
+      case LogVerbosityLevel::kQuiet:
+        log_level_ = LogLevel::kError;
         break;
-      case Logger::kErrorLevel:
-        Logger::Error << str;
+      case LogVerbosityLevel::kNormal:
+        log_level_ = LogLevel::kInfo;
         break;
-      case Logger::kWarningLevel:
-        Logger::Warn << str;
-        break;
-      case Logger::kInfoLevel:
-        Logger::Info << str;
-        break;
-      case Logger::kDebugLevel:
-        Logger::Debug << str;
-        break;
-      case Logger::kNoLevel:
+      case LogVerbosityLevel::kVerbose:
+        log_level_ = LogLevel::kDebug;
         break;
     }
   }
+
+  static bool IsVerbose() { return log_level_ == LogLevel::kDebug; }
+
+  static void SetLogTime(bool log_time) { log_time_ = log_time; }
+
+  /**
+   * Adds a number in front of every line logged that specifies the
+   * amount of GBs in use by the current process.
+   */
+  static void SetLogMemory(bool log_memory) { log_memory_ = log_memory; }
+
+  static LogLevel GetLogLevel() { return log_level_; }
+
+  static bool GetLogTime() { return log_time_; }
+
+  static bool GetLogMemory() { return log_memory_; }
+
+ private:
+  static inline LogReceiver log_receiver_;
+
+ public:
+  static inline LogReceiver::LevelReceiver& Fatal = log_receiver_.Fatal;
+  static inline LogReceiver::LevelReceiver& Error = log_receiver_.Error;
+  static inline LogReceiver::LevelReceiver& Warn = log_receiver_.Warn;
+  static inline LogReceiver::LevelReceiver& Info = log_receiver_.Info;
+  static inline LogReceiver::LevelReceiver& Debug = log_receiver_.Debug;
+
+ private:
+  Logger() = default;
+
+  static inline LogLevel log_level_ = LogLevel::kInfo;
+  static inline bool log_time_ = false;
+  static inline bool log_memory_ = false;
 };
 
-class ForwardingLogReceiver final : public LogReceiver {
- protected:
-  void Output(enum Logger::LoggerLevel level, const std::string& str) override {
-    Forward(level, str);
-  }
-};
+// Definitions of the forward-declared functions.
+static LogLevel GetLogLevel() { return Logger::GetLogLevel(); }
+static bool GetLogTime() { return Logger::GetLogTime(); }
+static bool GetLogMemory() { return Logger::GetLogMemory(); }
 
 }  // namespace aocommon
 #endif

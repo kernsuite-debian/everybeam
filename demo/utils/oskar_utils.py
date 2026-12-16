@@ -2,11 +2,12 @@
 # Copyright (C) 2021 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import numpy as np
-from astropy.time import Time, TimeDelta
-from astropy.io import fits
-import oskar
 import os
+
+import numpy as np
+import oskar
+from astropy.io import fits
+from astropy.time import Time, TimeDelta
 
 """
 Common functions used in the demo project.
@@ -178,10 +179,10 @@ def read_oskar_beams(root_name):
         (N, N, 2, 2) array, where N number of image pixels
     """
     A = None
-    for i, pol1 in enumerate(["X", "Y"]):
-        for j, pol2 in enumerate(["X", "Y"]):
-            filename_amp = f"{root_name}_MHz_S0000_TIME_SEP_CHAN_SEP_AMP_{pol1}{pol2}.fits"
-            filename_phase = f"{root_name}_MHz_S0000_TIME_SEP_CHAN_SEP_PHASE_{pol1}{pol2}.fits"
+    for i, pol in enumerate(["X", "Y"]):
+        for j, coord in enumerate(["THETA", "PHI"]):
+            filename_amp = f"{root_name}_MHz_S0000_TIME_SEP_CHAN_SEP_AMP_{pol}_{coord}.fits"
+            filename_phase = f"{root_name}_MHz_S0000_TIME_SEP_CHAN_SEP_PHASE_{pol}_{coord}.fits"
             d = (
                 fits.getdata(filename_amp)
                 * np.exp(1j * fits.getdata(filename_phase))
@@ -195,22 +196,4 @@ def read_oskar_beams(root_name):
             # we flip that axis here to make them the same
             A[..., i, j] = d[::-1, :]
 
-        N = A.shape[0]
-
-    for i in range(N):
-        x = 2.0 * i / (N - 1) - 1.0
-        for j in range(N):
-            y = 2.0 * j / (N - 1) - 1.0
-            phi = np.arctan2(y, x)
-
-            e_theta = np.array([[np.cos(phi)], [np.sin(phi)]])
-            e_phi = np.array([[-np.sin(phi)], [np.cos(phi)]])
-
-            # This matrix applies the transformation defined in
-            # https://github.com/OxfordSKA/OSKAR/blob/master/oskar/convert/define_convert_ludwig3_to_theta_phi_components.h
-            T = np.concatenate((e_theta, e_phi), axis=1)
-
-            # Transformation is applied to the right side of A
-            # so the rows a of A are tranformed
-            A[i, j, ...] = np.dot(A[i, j, ...], T)
     return A

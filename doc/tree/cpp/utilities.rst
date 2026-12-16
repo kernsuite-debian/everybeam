@@ -15,7 +15,7 @@ set telescope related options or specify settings for the A-Term calculations.
 
 .. doxygenfunction:: everybeam::Load(const std::string &ms_name, const Options &options)
 
-.. doxygenfunction:: everybeam::GetElementResponseEnum
+.. doxygenfunction:: everybeam::ElementResponseModelFromString
 
 .. doxygenstruct:: everybeam::Options
 

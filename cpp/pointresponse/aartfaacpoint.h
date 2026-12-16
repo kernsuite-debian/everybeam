@@ -22,11 +22,11 @@ namespace pointresponse {
 class AartfaacPoint final : public PhasedArrayPoint {
  public:
   /**
-   * @param telescope_ptr Pointer to telescope::LOFAR object
+   * @param telescope Reference to telescope::LOFAR object
    * @param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s)
    */
-  AartfaacPoint(const telescope::Telescope* telescope_ptr, double time)
-      : PhasedArrayPoint(telescope_ptr, time) {}
+  AartfaacPoint(const telescope::LOFAR& telescope, double time)
+      : PhasedArrayPoint(telescope, time) {}
 
   void ResponseAllStations(BeamMode beam_mode, std::complex<float>* buffer,
                            double ra, double dec, double freq,

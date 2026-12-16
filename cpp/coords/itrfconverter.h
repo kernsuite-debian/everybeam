@@ -9,11 +9,11 @@
 // \file
 // Functor that maps J2000 to an ITRF direction.
 
-#include "./../common/types.h"
-
 #include <casacore/measures/Measures/MeasFrame.h>
 #include <casacore/measures/Measures/MeasConvert.h>
 #include <casacore/measures/Measures/MCDirection.h>
+
+#include "./../common/types.h"
 
 namespace everybeam {
 namespace coords {
@@ -23,9 +23,9 @@ namespace coords {
  * NOTE: this class is not thread-safe due to casacore dependencies.
  *
  */
-class [[gnu::visibility("default")]] ItrfConverter {
+class EVERYBEAM_VISIBLE ItrfConverter {
  public:
-  ItrfConverter(real_t time);
+  ItrfConverter(double time);
 
   vector3r_t RaDecToItrf(double ra, double dec) const;
   vector3r_t ToItrf(const casacore::MDirection& direction) const;

@@ -2,16 +2,16 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-""" Add beam info to OSKAR generated MeasurementSet """
+"""Add beam info to OSKAR generated MeasurementSet"""
 
+import logging
+import sys
 
 import casacore.tables as pt
+import numpy as np
 import pandas as pd
 from lofarantpos import geo
 from numpy.linalg import norm
-import numpy as np
-import logging
-import sys
 
 
 def read_telescope_center(oskar_telescope_dir: str):

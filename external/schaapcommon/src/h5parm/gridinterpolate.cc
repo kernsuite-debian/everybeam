@@ -12,8 +12,7 @@
 
 namespace schaapcommon {
 namespace h5parm {
-void GetAxisIndices(const std::vector<double>& ax_src,
-                    const std::vector<double>& ax_tgt,
+void GetAxisIndices(const std::vector<double>& ax_src, const std::vector<double>& ax_tgt,
                     std::vector<size_t>& indices, bool nearest) {
   indices.resize(ax_tgt.size());
   if (ax_tgt.empty()) {
@@ -123,14 +122,14 @@ std::vector<double> GridNearestNeighbor(const std::vector<double>& x_src,
           double x0 = x_src[x0_idx];
           double x1 = x_src[x0_idx + 1];
           double x = x_tgt[i];
-          f_y0 = vals_src[x0_idx * ny_src + y0_idx] +
-                 (x - x0) / (x1 - x0) *
-                     (vals_src[(x0_idx + 1) * ny_src + y0_idx] -
-                      vals_src[x0_idx * ny_src + y0_idx]);
-          f_y1 = vals_src[x0_idx * ny_src + y1_idx] +
-                 (x - x0) / (x1 - x0) *
-                     (vals_src[(x0_idx + 1) * ny_src + y1_idx] -
-                      vals_src[x0_idx * ny_src + y1_idx]);
+          f_y0 =
+              vals_src[x0_idx * ny_src + y0_idx] +
+              (x - x0) / (x1 - x0) *
+                  (vals_src[(x0_idx + 1) * ny_src + y0_idx] - vals_src[x0_idx * ny_src + y0_idx]);
+          f_y1 =
+              vals_src[x0_idx * ny_src + y1_idx] +
+              (x - x0) / (x1 - x0) *
+                  (vals_src[(x0_idx + 1) * ny_src + y1_idx] - vals_src[x0_idx * ny_src + y1_idx]);
         }
         if (interpolate_y) {
           double y0 = y_src[y0_idx];

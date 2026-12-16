@@ -20,9 +20,7 @@ class PolynomialChannelFitter {
     channels_.emplace_back(start_frequency, end_frequency);
   }
 
-  void AddDataPoint(std::size_t channel, double y) {
-    data_points_.emplace_back(channel, y);
-  }
+  void AddDataPoint(std::size_t channel, double y) { data_points_.emplace_back(channel, y); }
 
   void Fit(std::vector<double>& terms, std::size_t n_terms);
 

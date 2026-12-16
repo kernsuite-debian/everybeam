@@ -16,8 +16,7 @@ class Angle {
    * in radians.
    * @return The angle (rad)
    */
-  static double Parse(const std::string& s,
-                      const std::string& value_description,
+  static double Parse(const std::string& s, const std::string& value_description,
                       Unit default_unit = Unit::kRadians);
 
   static std::string ToNiceString(double angle_rad);
@@ -53,8 +52,7 @@ inline std::string Angle::ToNiceString(double angle_rad) {
   return str.str();
 }
 
-inline double Angle::Parse(const std::string& s,
-                           const std::string& value_description,
+inline double Angle::Parse(const std::string& s, const std::string& value_description,
                            Unit default_unit) {
   size_t end = FindNumberEnd(s);
   if (end == 0) throw std::runtime_error("Error parsing " + value_description);
@@ -64,8 +62,7 @@ inline double Angle::Parse(const std::string& s,
   const char* c = s.c_str();
   while (IsWhitespace(c[end])) ++end;
   std::string unit_string = std::string(&c[end]);
-  std::for_each(unit_string.begin(), unit_string.end(),
-                [](char& c) { c = std::tolower(c); });
+  std::for_each(unit_string.begin(), unit_string.end(), [](char& c) { c = std::tolower(c); });
 
   // Unit string empty? Than use default unit.
   if (unit_string.empty()) {
@@ -88,26 +85,22 @@ inline double Angle::Parse(const std::string& s,
     return val * M_PI / 180.0;
 
   // In arcmin?
-  else if (unit_string == "amin" || unit_string == "arcmin" ||
-           unit_string == "\'")
+  else if (unit_string == "amin" || unit_string == "arcmin" || unit_string == "\'")
     return val * M_PI / (180.0 * 60.0);
 
   // In arcsec?
-  else if (unit_string == "asec" || unit_string == "arcsec" ||
-           unit_string == "\'\'")
+  else if (unit_string == "asec" || unit_string == "arcsec" || unit_string == "\'\'")
     return val * M_PI / (180.0 * 60.0 * 60.0);
 
   // In marcsec?
-  else if (unit_string == "mas" || unit_string == "masec" ||
-           unit_string == "marcsec")
+  else if (unit_string == "mas" || unit_string == "masec" || unit_string == "marcsec")
     return val * M_PI / (180.0 * 60.0 * 60.0 * 1000.0);
 
   // In radians
   else if (unit_string == "rad" || unit_string == "radians")
     return val;
 
-  throw std::runtime_error("Invalid unit specification in angle given for " +
-                           value_description);
+  throw std::runtime_error("Invalid unit specification in angle given for " + value_description);
 }
 
 inline size_t Angle::FindNumberEnd(const std::string& s) {

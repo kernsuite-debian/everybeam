@@ -8,10 +8,12 @@ from astropy.utils import iers
 iers.conf.auto_download = False
 
 import os
-import numpy as np
-from oskar_utils import check_tolerance, read_oskar_beams
-import run_oskar_simulation
 import subprocess
+
+import numpy as np
+import run_oskar_simulation
+from oskar_utils import check_tolerance, read_oskar_beams
+
 import everybeam as eb
 
 """
@@ -58,7 +60,7 @@ station0 = np.array([-0.4028537349, 0.7946940582, -0.4540597121])
 
 # Antenna coordinate_system,
 # TODO: infer these via EveryBeam?
-# C++ counterpart is: station->GetAntenna()->coordinate_system_.axes.[p,q,r]
+# C++ counterpart is: station->GetAntenna().coordinate_system_.axes.[p,q,r]
 p = np.array([-0.8928654139, -0.4503236089, 0])
 q = np.array([-0.2032142175, 0.4029167976, 0.89239119])
 r = np.array([-0.4018648212, 0.7967852292, -0.451262633])

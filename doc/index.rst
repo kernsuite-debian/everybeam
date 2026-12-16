@@ -4,6 +4,16 @@
 .. toctree::
    :maxdepth: 2
    :hidden:
+   :titlesonly:
+   :caption: Home
+
+   self
+   changelog
+
+.. toctree::
+   :maxdepth: 2
+   :hidden:
+   :titlesonly:
    :caption: Getting Started
 
    build-instructions
@@ -27,17 +37,21 @@
    tree/python-demos
 
 .. toctree::
-    :maxdepth: 2
-    :hidden:
-    :titlesonly:
-    :caption: Technicalities
+   :maxdepth: 2
+   :hidden:
+   :titlesonly:
+   :caption: Technicalities
 
-    tree/lobes
-    tree/station-hierarchy
+   design-2.0
+   tree/lobes
+   tree/station-hierarchy
+   tree/polarization
+   tree/griddedeep
 
 .. toctree::
    :maxdepth: 2
    :hidden:
+   :titlesonly:
    :caption: Indices and Tables
 
    indices-and-tables

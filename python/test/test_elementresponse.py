@@ -1,17 +1,15 @@
-# Copyright (C) 2022 ASTRON (Netherlands Institute for Radio Astronomy)
+# Copyright (C) 2026 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from everybeam import ElementResponse
-from everybeam import ElementResponseModel
-import pytest
 import numpy as np
+import pytest
+
+from everybeam import ElementResponse, ElementResponseModel, Options
 
 
 @pytest.mark.parametrize("use_string_names", [False, True])
-def test_model_types(use_string_names):
-    """
-    Create differente ElementResponse types and check that the model is correct.
-    """
+def test_element_response_create(use_string_names):
+    """Test creating different ElementResponse types."""
     if use_string_names:
         hamaker_hba = ElementResponse.create("hamaker", "HBA")
         hamaker_lba = ElementResponse.create("hamaker", "LBA")
@@ -19,6 +17,7 @@ def test_model_types(use_string_names):
         lobes_not_found = ElementResponse.create("lobes", "NOT_FOUND_LBA")
         oskar_dipole = ElementResponse.create("oskardipole")
         oskar_wave = ElementResponse.create("oskarsphericalwave")
+        skalow_feko = ElementResponse.create("skalow_feko")
     else:
         hamaker_hba = ElementResponse.create(
             ElementResponseModel.hamaker, "HBA"
@@ -36,6 +35,7 @@ def test_model_types(use_string_names):
         oskar_wave = ElementResponse.create(
             ElementResponseModel.skala40_spherical
         )
+        skalow_feko = ElementResponse.create(ElementResponseModel.skalow_feko)
 
     assert hamaker_hba.model == ElementResponseModel.hamaker
     assert hamaker_lba.model == ElementResponseModel.hamaker
@@ -43,6 +43,39 @@ def test_model_types(use_string_names):
     assert lobes_not_found.model == ElementResponseModel.hamaker
     assert oskar_dipole.model == ElementResponseModel.oskar_dipole
     assert oskar_wave.model == ElementResponseModel.skala40_spherical
+    assert skalow_feko.model == ElementResponseModel.skalow_feko
+
+
+def test_skalow_feko_response_with_element_id():
+    """Response for a specific element must be nonzero for element_id > 0."""
+    element_response = ElementResponse.create(ElementResponseModel.skalow_feko)
+
+    # Compare the single-call and array-call overloads for element_id=1.
+    response = element_response.response(1, 100e6, 0.8, 0.3)
+    assert response.shape == (2, 2)
+    assert np.any(np.abs(response) > 0)
+
+    response_array = element_response.response([1], [100e6], [0.8], [0.3])
+    assert response_array.shape == (1, 2, 2)
+    assert np.array_equal(response_array[0], response)
+
+
+def test_eep_grid_create(eep_grid_filename):
+    """Test creating an EepGridElementResponse object."""
+    eep_options = Options()
+    eep_options.element_response_model = ElementResponseModel.gridded_eep
+    eep_options.coeff_path = eep_grid_filename
+    eep = ElementResponse.create(eep_options)
+    assert eep.model == ElementResponseModel.gridded_eep
+
+
+def test_eep_grid_create_invalid_file():
+    """Test creating an EEP ElementResponse object with an invalid file."""
+    eep_options = Options()
+    eep_options.element_response_model = ElementResponseModel.gridded_eep
+    eep_options.coeff_path = "does_not_exist.h5"
+    with pytest.raises(ValueError):  # C++ throws std::invalid_argument.
+        ElementResponse.create(eep_options)
 
 
 def test_response():

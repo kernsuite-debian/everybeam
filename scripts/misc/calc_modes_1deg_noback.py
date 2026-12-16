@@ -2,15 +2,13 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import h5py
+import lobes
+import matplotlib
 import numpy as np
+from F4far_new import F4far_new
 from scipy.constants import speed_of_light
 from scipy.io import loadmat
-from F4far_new import F4far_new
-import lobes
-import h5py
-
-
-import matplotlib
 
 matplotlib.use("tkagg")
 from matplotlib import pyplot as plt

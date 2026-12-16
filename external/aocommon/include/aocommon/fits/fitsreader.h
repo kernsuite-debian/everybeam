@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <functional>
+#include <numeric>
 #include <stdexcept>
 #include <sstream>
 #include <string>
@@ -13,24 +14,22 @@
 #include "fitsbase.h"
 #include "../polarization.h"
 
-#include <casacore/fits/FITS/FITSDateUtil.h>
 #include <casacore/casa/Quanta/MVTime.h>
-#include <casacore/measures/Measures/MeasConvert.h>
+#include <casacore/casa/Quanta/Quantum.h>
+#include <casacore/measures/Measures/MEpoch.h>
 
 namespace aocommon {
 
 /// Requires the fitsio library.
 class FitsReader : public FitsBase {
  public:
-  explicit FitsReader(const std::string& filename)
-      : FitsReader(filename, true, false) {}
+  explicit FitsReader(const std::string& filename) : FitsReader(filename, true, false) {}
   explicit FitsReader(const std::string& filename, bool checkCType,
                       bool allowMultipleImages = false)
       : _meta(filename, checkCType, allowMultipleImages) {
     initialize();
   }
-  FitsReader(const FitsReader& source)
-      : _fitsPtr(nullptr), _meta(source._meta) {
+  FitsReader(const FitsReader& source) : _fitsPtr(nullptr), _meta(source._meta) {
     int status = 0;
     fits_open_file(&_fitsPtr, _meta.filename.c_str(), READONLY, &status);
     checkStatus(status, _meta.filename);
@@ -39,11 +38,9 @@ class FitsReader : public FitsBase {
     int hduType;
     fits_movabs_hdu(_fitsPtr, 1, &hduType, &status);
     checkStatus(status, _meta.filename);
-    if (hduType != IMAGE_HDU)
-      throw std::runtime_error("First HDU is not an image");
+    if (hduType != IMAGE_HDU) throw std::runtime_error("First HDU is not an image");
   }
-  FitsReader(FitsReader&& source)
-      : _fitsPtr(source._fitsPtr), _meta(std::move(source._meta)) {
+  FitsReader(FitsReader&& source) : _fitsPtr(source._fitsPtr), _meta(std::move(source._meta)) {
     source._fitsPtr = nullptr;
   }
   ~FitsReader() {
@@ -54,12 +51,15 @@ class FitsReader : public FitsBase {
   }
 
   FitsReader& operator=(const FitsReader& rhs) {
+    if (this == &rhs) return *this;
+
     if (_fitsPtr != nullptr) {
       int status = 0;
       fits_close_file(_fitsPtr, &status);
       checkStatus(status, _meta.filename);
     }
 
+    _meta = rhs._meta;
     if (rhs._fitsPtr != nullptr) {
       int status = 0;
       fits_open_file(&_fitsPtr, _meta.filename.c_str(), READONLY, &status);
@@ -69,13 +69,14 @@ class FitsReader : public FitsBase {
       int hduType;
       fits_movabs_hdu(_fitsPtr, 1, &hduType, &status);
       checkStatus(status, _meta.filename);
-      if (hduType != IMAGE_HDU)
-        throw std::runtime_error("First HDU is not an image");
+      if (hduType != IMAGE_HDU) throw std::runtime_error("First HDU is not an image");
     }
 
     return *this;
   }
   FitsReader& operator=(FitsReader&& rhs) {
+    if (this == &rhs) return *this;
+
     if (_fitsPtr != nullptr) {
       int status = 0;
       fits_close_file(_fitsPtr, &status);
@@ -88,9 +89,6 @@ class FitsReader : public FitsBase {
     return *this;
   }
 
-  // template void ReadIndex(float* image, size_t index);
-  // template void ReadIndex(double* image, size_t index);
-
   template <typename NumType>
   void ReadIndex(NumType* image, size_t index) {
     int status = 0;
@@ -101,16 +99,15 @@ class FitsReader : public FitsBase {
     for (int i = 0; i != naxis; ++i) firstPixel[i] = 1;
     if (naxis > 2) firstPixel[2] = index + 1;
 
-    if (sizeof(NumType) == 8)
-      fits_read_pix(_fitsPtr, TDOUBLE, &firstPixel[0],
-                    _meta.imgWidth * _meta.imgHeight, nullptr, image, nullptr,
-                    &status);
-    else if (sizeof(NumType) == 4)
-      fits_read_pix(_fitsPtr, TFLOAT, &firstPixel[0],
-                    _meta.imgWidth * _meta.imgHeight, nullptr, image, nullptr,
-                    &status);
+    if constexpr (std::is_same_v<NumType, double>)
+      fits_read_pix(_fitsPtr, TDOUBLE, &firstPixel[0], _meta.imgWidth * _meta.imgHeight, nullptr,
+                    image, nullptr, &status);
+    else if constexpr (std::is_same_v<NumType, float>)
+      fits_read_pix(_fitsPtr, TFLOAT, &firstPixel[0], _meta.imgWidth * _meta.imgHeight, nullptr,
+                    image, nullptr, &status);
     else
-      throw std::runtime_error("sizeof(NumType)!=8 || 4 not implemented");
+      throw std::runtime_error(
+          "Fits file image reading is only implemented for float and double types");
     checkStatus(status, _meta.filename);
   }
 
@@ -164,8 +161,7 @@ class FitsReader : public FitsBase {
     std::string c;
     return ReadStringKeyIfExists(key, dest, c);
   }
-  bool ReadStringKeyIfExists(const char* key, std::string& value,
-                             std::string& comment) {
+  bool ReadStringKeyIfExists(const char* key, std::string& value, std::string& comment) {
     int status = 0;
     char valueStr[256], commentStr[256];
     fits_read_key(_fitsPtr, TSTRING, key, valueStr, commentStr, &status);
@@ -183,15 +179,18 @@ class FitsReader : public FitsBase {
     return status == 0;
   }
 
+  /**
+   * Converts a string as formatted in FITS headers to a MJD value. If the string cannot
+   * be parsed, an exception is thrown. An example of a fits formatted string is:
+   * 2025-10-07T05:01:23.4
+   */
   static double ParseFitsDateToMJD(const char* valueStr) {
-    casacore::MVTime time;
-    casacore::MEpoch::Types systypes;
-    bool parseSuccess =
-        casacore::FITSDateUtil::fromFITS(time, systypes, valueStr, "UTC");
-    if (!parseSuccess)
-      throw std::runtime_error(std::string("Could not parse FITS date: ") +
-                               valueStr);
-    casacore::MEpoch epoch(time.get(), systypes);
+    casacore::Quantity quantity;
+    if (!casacore::MVTime::read(quantity, valueStr)) {
+      throw std::runtime_error(std::string("Could not parse FITS date: ") + valueStr);
+    }
+    const casacore::MVTime time(quantity);
+    const casacore::MEpoch epoch(time.get(), casacore::MEpoch::UTC);
     return epoch.getValue().get();
   }
 
@@ -233,7 +232,7 @@ class FitsReader : public FitsBase {
     for (int pos = 1; pos <= npos; ++pos) {
       fits_read_record(_fitsPtr, pos, keyCard, &status);
       keyCard[7] = 0;
-      if (std::string("HISTORY") == keyCard) {
+      if (std::strncmp(keyCard, "HISTORY", 7) == 0) {
         _meta.history.push_back(&keyCard[8]);
       }
     }
@@ -243,7 +242,7 @@ class FitsReader : public FitsBase {
     char keyStr[256];
     fits_read_key(_fitsPtr, TSTRING, key, keyStr, nullptr, &status);
     if (status == 0) {
-      dest = FitsReader::ParseFitsDateToMJD(keyStr);
+      dest = ParseFitsDateToMJD(keyStr);
       return true;
     } else
       return false;
@@ -272,8 +271,7 @@ class FitsReader : public FitsBase {
     int hduType;
     fits_movabs_hdu(_fitsPtr, 1, &hduType, &status);
     checkStatus(status, _meta.filename);
-    if (hduType != IMAGE_HDU)
-      throw std::runtime_error("First HDU is not an image");
+    if (hduType != IMAGE_HDU) throw std::runtime_error("First HDU is not an image");
 
     int naxis = 0;
     fits_get_img_dim(_fitsPtr, &naxis, &status);
@@ -287,8 +285,7 @@ class FitsReader : public FitsBase {
     _meta.imgWidth = naxes[0];
     _meta.imgHeight = naxes[1];
 
-    _meta.nImages = std::accumulate(naxes.begin() + 2, naxes.end(), 1L,
-                                    std::multiplies<long>());
+    _meta.nImages = std::accumulate(naxes.begin() + 2, naxes.end(), 1L, std::multiplies<long>());
 
     // There are fits files that say naxis=2 but then still define
     // the third and fourth axes, so we always continue reading
@@ -320,8 +317,7 @@ class FitsReader : public FitsBase {
           double val = ReadDoubleKey(crval.str().c_str());
           switch (int(val)) {
             default:
-              throw std::runtime_error(
-                  "Unknown polarization specified in fits file");
+              throw std::runtime_error("Unknown polarization specified in fits file");
             case 1:
               _meta.polarization = aocommon::Polarization::StokesI;
               break;
@@ -360,8 +356,7 @@ class FitsReader : public FitsBase {
               break;
           }
           if (naxes[i] != 1 && !_meta.allowMultipleImages)
-            throw std::runtime_error(
-                "Multiple polarizations given in fits file");
+            throw std::runtime_error("Multiple polarizations given in fits file");
         } else if (tmp == "MATRIX") {
           _meta.nMatrixElements = naxes[i];
         } else if (naxes[i] != 1)
@@ -390,46 +385,39 @@ class FitsReader : public FitsBase {
       throw std::runtime_error("Invalid value for EQUINOX: " + str);
     }
 
-    if (ReadStringKeyIfExists("CTYPE1", tmp) && tmp != "RA---SIN" &&
-        _meta.checkCType)
+    if (ReadStringKeyIfExists("CTYPE1", tmp) && tmp != "RA---SIN" && _meta.checkCType)
       throw std::runtime_error("Invalid value for CTYPE1");
 
     ReadDoubleKeyIfExists("CRVAL1", _meta.phaseCentreRA);
     _meta.phaseCentreRA *= M_PI / 180.0;
     ReadDoubleKeyIfExists("CDELT1", _meta.pixelSizeX);
     _meta.pixelSizeX *= -M_PI / 180.0;
-    if (ReadStringKeyIfExists("CUNIT1", tmp) && tmp != "deg" &&
-        _meta.checkCType)
+    if (ReadStringKeyIfExists("CUNIT1", tmp) && tmp != "deg" && _meta.checkCType)
       throw std::runtime_error("Invalid value for CUNIT1");
     double centrePixelX = 0.0;
     if (ReadDoubleKeyIfExists("CRPIX1", centrePixelX))
-      _meta.l_shift =
-          (centrePixelX - ((_meta.imgWidth / 2.0) + 1.0)) * _meta.pixelSizeX;
+      _meta.l_shift = (centrePixelX - ((_meta.imgWidth / 2.0) + 1.0)) * _meta.pixelSizeX;
     else
       _meta.l_shift = 0.0;
 
-    if (ReadStringKeyIfExists("CTYPE2", tmp) && tmp != "DEC--SIN" &&
-        _meta.checkCType)
+    if (ReadStringKeyIfExists("CTYPE2", tmp) && tmp != "DEC--SIN" && _meta.checkCType)
       throw std::runtime_error("Invalid value for CTYPE2");
     ReadDoubleKeyIfExists("CRVAL2", _meta.phaseCentreDec);
     _meta.phaseCentreDec *= M_PI / 180.0;
     ReadDoubleKeyIfExists("CDELT2", _meta.pixelSizeY);
     _meta.pixelSizeY *= M_PI / 180.0;
-    if (ReadStringKeyIfExists("CUNIT2", tmp) && tmp != "deg" &&
-        _meta.checkCType)
+    if (ReadStringKeyIfExists("CUNIT2", tmp) && tmp != "deg" && _meta.checkCType)
       throw std::runtime_error("Invalid value for CUNIT2");
     double centrePixelY = 0.0;
     if (ReadDoubleKeyIfExists("CRPIX2", centrePixelY))
-      _meta.m_shift =
-          ((_meta.imgHeight / 2.0) + 1.0 - centrePixelY) * _meta.pixelSizeY;
+      _meta.m_shift = ((_meta.imgHeight / 2.0) + 1.0 - centrePixelY) * _meta.pixelSizeY;
     else
       _meta.m_shift = 0.0;
 
     readDateKeyIfExists("DATE-OBS", _meta.dateObs);
 
     double bMaj = 0.0, bMin = 0.0, bPa = 0.0;
-    if (ReadDoubleKeyIfExists("BMAJ", bMaj) &&
-        ReadDoubleKeyIfExists("BMIN", bMin) &&
+    if (ReadDoubleKeyIfExists("BMAJ", bMaj) && ReadDoubleKeyIfExists("BMIN", bMin) &&
         ReadDoubleKeyIfExists("BPA", bPa)) {
       _meta.hasBeam = true;
       _meta.beamMajorAxisRad = bMaj * (M_PI / 180.0);
@@ -460,8 +448,7 @@ class FitsReader : public FitsBase {
   fitsfile* _fitsPtr;
 
   struct MetaData {
-    MetaData(const std::string& filename_, bool checkCType_,
-             bool allowMultipleImages_)
+    MetaData(const std::string& filename_, bool checkCType_, bool allowMultipleImages_)
         : filename(filename_),
           hasBeam(false),
           checkCType(checkCType_),

@@ -30,8 +30,7 @@ inline NumT MedianWithCopyImplementation(const NumT* data, size_t size,
     return 0.0;
   else {
     bool even = (copy.size() % 2) == 0;
-    typename aocommon::UVector<NumT>::iterator mid =
-        copy.begin() + (copy.size() - 1) / 2;
+    typename aocommon::UVector<NumT>::iterator mid = copy.begin() + (copy.size() - 1) / 2;
     std::nth_element(copy.begin(), mid, copy.end());
     NumT median = *mid;
     if (even) {
@@ -42,30 +41,30 @@ inline NumT MedianWithCopyImplementation(const NumT* data, size_t size,
   }
 }
 
+/**
+ * Returns the median and the median-absolute-deviation (MAD).
+ */
 template <typename NumT>
-inline NumT MadImplementation(const NumT* data, size_t size) {
+inline std::pair<NumT, NumT> MadImplementation(const NumT* data, size_t size) {
   aocommon::UVector<NumT> copy;
-  NumT median = MedianWithCopyImplementation(data, size, copy);
-  if (copy.empty()) return 0.0;
+  const NumT median = MedianWithCopyImplementation(data, size, copy);
+  if (copy.empty()) return {0.0, 0.0};
 
   // Replace all values by the difference from the mean
-  typename aocommon::UVector<NumT>::iterator mid =
-      copy.begin() + (copy.size() - 1) / 2;
-  for (typename aocommon::UVector<NumT>::iterator i = copy.begin();
-       i != mid + 1; ++i)
+  typename aocommon::UVector<NumT>::iterator mid = copy.begin() + (copy.size() - 1) / 2;
+  for (typename aocommon::UVector<NumT>::iterator i = copy.begin(); i != mid + 1; ++i)
     *i = median - *i;
-  for (typename aocommon::UVector<NumT>::iterator i = mid + 1; i != copy.end();
-       ++i)
+  for (typename aocommon::UVector<NumT>::iterator i = mid + 1; i != copy.end(); ++i)
     *i = *i - median;
 
   std::nth_element(copy.begin(), mid, copy.end());
-  median = *mid;
+  NumT mad = *mid;
   bool even = (copy.size() % 2) == 0;
   if (even) {
     std::nth_element(mid, mid + 1, copy.end());
-    median = (median + *(mid + 1)) * 0.5;
+    mad = (mad + *(mid + 1)) * 0.5;
   }
-  return median;
+  return {median, mad};
 }
 }  // namespace detail
 
@@ -78,28 +77,21 @@ class ImageBase {
   using iterator = value_type*;
   using const_iterator = const value_type*;
 
-  constexpr ImageBase() noexcept
-      : data_(nullptr), width_(0), height_(0), is_owner_(true) {}
+  constexpr ImageBase() noexcept : data_(nullptr), width_(0), height_(0), is_owner_(true) {}
 
   /**
    * @brief Construct new ImageBase object of given width and
    * height, but with uninitialized values.
    */
   ImageBase(size_t width, size_t height)
-      : data_(new value_type[width * height]),
-        width_(width),
-        height_(height),
-        is_owner_(true) {}
+      : data_(new value_type[width * height]), width_(width), height_(height), is_owner_(true) {}
 
   /**
    * @brief Construct an new ImageBase object with given width and height, with
    * all values initialized to \c initial_value.
    */
   ImageBase(size_t width, size_t height, value_type initial_value)
-      : data_(new value_type[width * height]),
-        width_(width),
-        height_(height),
-        is_owner_(true) {
+      : data_(new value_type[width * height]), width_(width), height_(height), is_owner_(true) {
     std::fill(data_, data_ + width_ * height_, initial_value);
   }
 
@@ -107,12 +99,8 @@ class ImageBase {
    * @brief Construct an new ImageBase object with given width and height, with
    * values initialized from an initializer list.
    */
-  ImageBase(size_t width, size_t height,
-            std::initializer_list<NumT> initial_values)
-      : data_(new value_type[width * height]),
-        width_(width),
-        height_(height),
-        is_owner_(true) {
+  ImageBase(size_t width, size_t height, std::initializer_list<NumT> initial_values)
+      : data_(new value_type[width * height]), width_(width), height_(height), is_owner_(true) {
     assert(initial_values.size() == width * height);
     std::copy_n(initial_values.begin(), width_ * height_, data_);
   }
@@ -191,18 +179,17 @@ class ImageBase {
            std::equal(begin(), end(), rhs.begin());
   }
 
-  bool operator!=(const ImageBase<NumT>& rhs) const noexcept {
-    return !(*this == rhs);
-  }
+  bool operator!=(const ImageBase<NumT>& rhs) const noexcept { return !(*this == rhs); }
 
   static std::unique_ptr<ImageBase<NumT>> Make(size_t width, size_t height) {
     return std::unique_ptr<ImageBase<NumT>>(new ImageBase<NumT>(width, height));
   }
   static std::unique_ptr<ImageBase<NumT>> Make(size_t width, size_t height,
                                                value_type initial_value) {
-    return std::unique_ptr<ImageBase<NumT>>(
-        new ImageBase<NumT>(width, height, initial_value));
+    return std::unique_ptr<ImageBase<NumT>>(new ImageBase<NumT>(width, height, initial_value));
   }
+
+  ImageBase<NumT> SharedCopy() { return ImageBase<NumT>(data_, width_, height_); }
 
   value_type* Data() { return data_; }
   const value_type* Data() const { return data_; }
@@ -220,6 +207,9 @@ class ImageBase {
 
   const value_type& operator[](size_t index) const { return data_[index]; }
   value_type& operator[](size_t index) { return data_[index]; }
+
+  const value_type& Value(size_t x, size_t y) const { return data_[x + y * width_]; }
+  value_type& Value(size_t x, size_t y) { return data_[x + y * width_]; }
 
   ImageBase<NumT>& operator+=(const ImageBase<NumT>& other) {
     assert(Size() == other.Size());
@@ -244,19 +234,15 @@ class ImageBase {
     return *this;
   }
 
-  ImageBase<NumT>& operator/=(value_type factor) {
-    return (*this) *= value_type(1.0) / factor;
-  }
+  ImageBase<NumT>& operator/=(value_type factor) { return (*this) *= value_type(1.0) / factor; }
 
   ImageBase<NumT>& Sqrt() {
-    for (size_t i = 0; i != width_ * height_; ++i)
-      data_[i] = std::sqrt(data_[i]);
+    for (size_t i = 0; i != width_ * height_; ++i) data_[i] = std::sqrt(data_[i]);
     return *this;
   }
 
   ImageBase<NumT>& SqrtWithFactor(NumT factor) {
-    for (size_t i = 0; i != width_ * height_; ++i)
-      data_[i] = std::sqrt(data_[i]) * factor;
+    for (size_t i = 0; i != width_ * height_; ++i) data_[i] = std::sqrt(data_[i]) * factor;
     return *this;
   }
 
@@ -266,8 +252,7 @@ class ImageBase {
   }
 
   ImageBase<NumT>& SquareWithFactor(NumT factor) {
-    for (size_t i = 0; i != width_ * height_; ++i)
-      data_[i] *= data_[i] * factor;
+    for (size_t i = 0; i != width_ * height_; ++i) data_[i] *= data_[i] * factor;
     return *this;
   }
 
@@ -285,8 +270,7 @@ class ImageBase {
 
   ImageBase<NumT>& AddSquared(const ImageBase<NumT>& rhs, NumT factor) {
     assert(Size() == rhs.Size());
-    for (size_t i = 0; i != width_ * height_; ++i)
-      data_[i] += rhs[i] * rhs[i] * factor;
+    for (size_t i = 0; i != width_ * height_; ++i) data_[i] += rhs[i] * rhs[i] * factor;
     return *this;
   }
 
@@ -308,29 +292,24 @@ class ImageBase {
    * @param box_height Box height
    * @return ImageBase<NumT> Trimmed image
    */
-  ImageBase<NumT> TrimBox(size_t x1, size_t y1, size_t box_width,
-                          size_t box_height) const {
+  ImageBase<NumT> TrimBox(size_t x1, size_t y1, size_t box_width, size_t box_height) const {
     ImageBase<NumT> image(box_width, box_height);
-    TrimBox(image.Data(), x1, y1, box_width, box_height, Data(), Width(),
-            Height());
+    TrimBox(image.Data(), x1, y1, box_width, box_height, Data(), Width(), Height());
     return image;
   }
 
   template <typename T>
-  static void TrimBox(T* output, size_t x1, size_t y1, size_t box_width,
-                      size_t box_height, const T* input, size_t in_width,
-                      size_t in_height) {
+  static void TrimBox(T* output, size_t x1, size_t y1, size_t box_width, size_t box_height,
+                      const T* input, size_t in_width, size_t in_height) {
     size_t end_y = std::min(y1 + box_height, in_height);
     for (size_t y = y1; y != end_y; ++y) {
-      std::copy_n(&input[y * in_width + x1], box_width,
-                  &output[(y - y1) * box_width]);
+      std::copy_n(&input[y * in_width + x1], box_width, &output[(y - y1) * box_width]);
     }
   }
 
   template <typename T>
-  static void CopyMasked(T* to, size_t to_x, size_t to_y, size_t to_width,
-                         const T* from, size_t from_width, size_t from_height,
-                         const bool* from_mask) {
+  static void CopyMasked(T* to, size_t to_x, size_t to_y, size_t to_width, const T* from,
+                         size_t from_width, size_t from_height, const bool* from_mask) {
     for (size_t y = 0; y != from_height; ++y) {
       for (size_t x = 0; x != from_width; ++x) {
         if (from_mask[y * from_width + x])
@@ -357,9 +336,8 @@ class ImageBase {
    * @param from_height Vertical size of the @c from image
    */
   template <typename ValueTypeTo, typename ValueTypeFrom>
-  static void AddSubImage(ValueTypeTo* to, size_t to_x, size_t to_y,
-                          size_t to_width, const ValueTypeFrom* from,
-                          size_t from_width, size_t from_height) {
+  static void AddSubImage(ValueTypeTo* to, size_t to_x, size_t to_y, size_t to_width,
+                          const ValueTypeFrom* from, size_t from_width, size_t from_height) {
     assert(to_x + from_width <= to_width);
     for (size_t y = 0; y != from_height; ++y) {
       ValueTypeTo* to_line = &to[to_x + (to_y + y) * to_width];
@@ -372,14 +350,13 @@ class ImageBase {
 
   // Even though Resize() also supports trimming, this function is performance
   // critical. It therefore has a separate implementation, besides Resize().
-  static void Trim(value_type* output, size_t out_width, size_t out_height,
-                   const value_type* input, size_t in_width, size_t in_height) {
+  static void Trim(value_type* output, size_t out_width, size_t out_height, const value_type* input,
+                   size_t in_width, size_t in_height) {
     const size_t start_x = (in_width - out_width) / 2;
     const size_t start_y = (in_height - out_height) / 2;
     const size_t end_y = (in_height + out_height) / 2;
     for (size_t y = start_y; y != end_y; ++y) {
-      std::copy_n(&input[y * in_width + start_x], out_width,
-                  &output[(y - start_y) * out_width]);
+      std::copy_n(&input[y * in_width + start_x], out_width, &output[(y - start_y) * out_width]);
     }
   }
 
@@ -389,8 +366,7 @@ class ImageBase {
    * @param out_height New height. Should be &lt;= in_height.
    * @return Trimmed image with the given width and height.
    */
-  [[nodiscard]] ImageBase<NumT> Trim(size_t out_width,
-                                     size_t out_height) const {
+  [[nodiscard]] ImageBase<NumT> Trim(size_t out_width, size_t out_height) const {
     ImageBase<NumT> image(out_width, out_height);
     Trim(image.Data(), out_width, out_height, Data(), Width(), Height());
     return image;
@@ -399,8 +375,7 @@ class ImageBase {
   // Even though Resize() also supports untrimming, this function is performance
   // critical. It therefore has a separate implementation, besides Resize().
   static void Untrim(value_type* output, size_t out_width, size_t out_height,
-                     const value_type* input, size_t in_width,
-                     size_t in_height) {
+                     const value_type* input, size_t in_width, size_t in_height) {
     const size_t start_x = (out_width - in_width) / 2;
     const size_t end_x = (out_width + in_width) / 2;
     const size_t start_y = (out_height - in_height) / 2;
@@ -412,9 +387,8 @@ class ImageBase {
     for (size_t y = start_y; y != end_y; ++y) {
       value_type* ptr = &output[y * out_width];
       std::fill_n(ptr, start_x, 0.0);
-      std::copy_n(&input[(y - start_y) * in_width], in_width,
-                  &output[y * out_width + start_x]);
-      std::fill_n(ptr + end_x, out_width, 0.0);
+      std::copy_n(&input[(y - start_y) * in_width], in_width, &output[y * out_width + start_x]);
+      std::fill_n(ptr + end_x, out_width - end_x, 0.0);
     }
     for (size_t y = end_y; y != out_height; ++y) {
       value_type* ptr = &output[y * out_width];
@@ -427,8 +401,7 @@ class ImageBase {
    * @param out_height New height. Should be &gt;= in_height.
    * @return Untrimmed image with the given width and height.
    */
-  [[nodiscard]] ImageBase<NumT> Untrim(size_t out_width,
-                                       size_t out_height) const {
+  [[nodiscard]] ImageBase<NumT> Untrim(size_t out_width, size_t out_height) const {
     ImageBase<NumT> image(out_width, out_height);
     Untrim(image.Data(), out_width, out_height, Data(), Width(), Height());
     return image;
@@ -439,8 +412,7 @@ class ImageBase {
    * specified separately. The original image can be obtained using @ref
    * TrimBox().
    */
-  ImageBase<NumT> Pad(size_t left, size_t top, size_t right,
-                      size_t bottom) const {
+  ImageBase<NumT> Pad(size_t left, size_t top, size_t right, size_t bottom) const {
     const size_t result_width = width_ + left + right;
     ImageBase<NumT> result(result_width, height_ + top + bottom);
     float* result_iterator = std::fill_n(result.data_, top * result_width, 0.0);
@@ -468,8 +440,7 @@ class ImageBase {
       out_start_y = (out_height - in_height) / 2;
       out_end_y = (out_height + in_height) / 2;
       std::fill_n(output, out_width * out_start_y, fill);
-      std::fill_n(output + out_end_y * out_width,
-                  (out_height - out_end_y) * out_width, fill);
+      std::fill_n(output + out_end_y * out_width, (out_height - out_end_y) * out_width, fill);
     } else {
       // When the output image is smaller than the input image, adjust the input
       // positions.
@@ -517,8 +488,7 @@ class ImageBase {
   [[nodiscard]] ImageBase<NumT> Resize(size_t out_width, size_t out_height,
                                        value_type fill = 0.0) const {
     ImageBase<NumT> image(out_width, out_height);
-    Resize(image.Data(), out_width, out_height, Data(), Width(), Height(),
-           fill);
+    Resize(image.Data(), out_width, out_height, Data(), Width(), Height(), fill);
     return image;
   }
 
@@ -537,12 +507,32 @@ class ImageBase {
   value_type Min() const;
   value_type Max() const;
 
-  value_type StdDevFromMAD() const {
-    return StdDevFromMAD(data_, width_ * height_);
-  }
+  value_type StdDevFromMAD() const { return StdDevFromMAD(data_, width_ * height_); }
+
   static value_type StdDevFromMAD(const value_type* data, size_t size) {
     // norminv(0.75) x MAD
     return value_type(1.48260221850560) * MAD(data, size);
+  }
+
+  /**
+   * Calculates both median and median-absolute-deviation (MAD). Because
+   * calculating MAD requires calculating the median, this is more efficient
+   * than calling
+   * @ref Median() and @ref MAD() after each other.
+   * @returns {median, mad}
+   */
+  std::pair<value_type, value_type> MedianAndMAD() const;
+
+  /**
+   * Calculates both median and a standard deviation estimate from the
+   * median-absolute-deviation (MAD). Because calculating MAD requires
+   * calculating the median, this is more efficient than calling
+   * @ref Median() and @ref StdDevFromMAD() after each other.
+   * @returns {median, stddev_estimate}
+   */
+  std::pair<value_type, value_type> MedianAndStdDevFromMAD() const {
+    const std::pair<value_type, value_type> median_and_mad = MedianAndMAD();
+    return {median_and_mad.first, value_type(1.48260221850560) * median_and_mad.second};
   }
 
   value_type RMS() const { return RMS(data_, width_ * height_); }
@@ -562,8 +552,7 @@ class ImageBase {
     // it is not necessary to serialize is_owner_, because the unserialized
     // class will always be owner.
     size_t n = sizeof(NumT) * width_ * height_;
-    std::copy_n(reinterpret_cast<const unsigned char*>(data_), n,
-                stream.Chunk(n));
+    std::copy_n(reinterpret_cast<const unsigned char*>(data_), n, stream.Chunk(n));
   }
   void Unserialize(aocommon::SerialIStream& stream) {
     if (is_owner_) delete[] data_;
@@ -653,28 +642,46 @@ typename ImageBase<NumT>::value_type ImageBase<NumT>::MedianWithCopy(
 }
 
 template <typename NumT>
-typename ImageBase<NumT>::value_type ImageBase<NumT>::Median(
-    const value_type* data, size_t size) {
+typename ImageBase<NumT>::value_type ImageBase<NumT>::Median(const value_type* data, size_t size) {
   aocommon::UVector<value_type> copy;
   return MedianWithCopy(data, size, copy);
 }
 
 template <>
-inline typename ImageBase<float>::value_type ImageBase<float>::MAD(
-    const value_type* data, size_t size) {
-  return detail::MadImplementation(data, size);
+inline typename ImageBase<float>::value_type ImageBase<float>::MAD(const value_type* data,
+                                                                   size_t size) {
+  return detail::MadImplementation(data, size).second;
 }
 
 template <>
-inline typename ImageBase<double>::value_type ImageBase<double>::MAD(
-    const value_type* data, size_t size) {
-  return detail::MadImplementation(data, size);
+inline typename ImageBase<double>::value_type ImageBase<double>::MAD(const value_type* data,
+                                                                     size_t size) {
+  return detail::MadImplementation(data, size).second;
 }
 
 template <typename NumT>
-typename ImageBase<NumT>::value_type ImageBase<NumT>::MAD(const value_type*,
-                                                          size_t) {
+typename ImageBase<NumT>::value_type ImageBase<NumT>::MAD(const value_type*, size_t) {
   throw std::runtime_error("not implemented");
+}
+
+template <typename NumT>
+typename std::pair<typename ImageBase<NumT>::value_type, typename ImageBase<NumT>::value_type>
+ImageBase<NumT>::MedianAndMAD() const {
+  throw std::runtime_error("not implemented");
+}
+
+template <>
+inline
+    typename std::pair<typename ImageBase<float>::value_type, typename ImageBase<float>::value_type>
+    ImageBase<float>::MedianAndMAD() const {
+  return detail::MadImplementation(data_, width_ * height_);
+}
+
+template <>
+inline typename std::pair<typename ImageBase<double>::value_type,
+                          typename ImageBase<double>::value_type>
+ImageBase<double>::MedianAndMAD() const {
+  return detail::MadImplementation(data_, width_ * height_);
 }
 
 }  // namespace aocommon

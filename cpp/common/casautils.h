@@ -13,12 +13,12 @@
 
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 #include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
-#include <casacore/measures/Measures/MPosition.h>
-#include <casacore/measures/Measures/MDirection.h>
-#include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
-#include <casacore/measures/TableMeasures/ScalarMeasColumn.h>
-#include <casacore/measures/Measures/MeasTable.h>
 #include <casacore/ms/MSSel/MSSelection.h>
+#include <casacore/measures/Measures/MCDirection.h>
+#include <casacore/measures/Measures/MDirection.h>
+#include <casacore/measures/Measures/MeasTable.h>
+#include <casacore/measures/Measures/MPosition.h>
+#include <casacore/measures/TableMeasures/ScalarMeasColumn.h>
 #include <casacore/tables/Tables/TableRecord.h>
 
 namespace everybeam {
@@ -46,13 +46,12 @@ inline vector3r_t ReadOrigin(const casacore::Table& table, size_t id) {
  *
  * @param table Measurement set (casacore::Table)
  * @param id Id of the antenna field in the station (int)
- * @return Antenna::CoordinateSystem
+ * @return The coordinate system for the requested antenna field.
  */
-inline Antenna::CoordinateSystem ReadCoordinateSystem(
+inline StationCoordinateSystem ReadCoordinateSystem(
     const casacore::Table& table, size_t id) {
   const vector3r_t origin = ReadOrigin(table, id);
-  casacore::ArrayQuantColumn<casacore::Double> c_axes(table, "COORDINATE_AXES",
-                                                      "m");
+  casacore::ArrayQuantColumn<double> c_axes(table, "COORDINATE_AXES", "m");
 
   // Read antenna field coordinate axes (ITRF).
   casacore::Matrix<casacore::Quantity> aips_axes = c_axes(id);
@@ -72,9 +71,9 @@ inline Antenna::CoordinateSystem ReadCoordinateSystem(
  *
  * @param table Measurement set (casacore::Table)
  * @param station_index Station index
- * @return Antenna::CoordinateSystem
+ * @return The coordinate system for the requested station.
  */
-inline Antenna::CoordinateSystem ReadAartfaacCoordinateSystem(
+inline StationCoordinateSystem ReadAartfaacCoordinateSystem(
     const casacore::Table& table, size_t station_index) {
   const vector3r_t origin = ReadOrigin(table, station_index);
 
@@ -98,7 +97,7 @@ inline Antenna::CoordinateSystem ReadAartfaacCoordinateSystem(
  * @return true If column present
  * @return false If column not present
  */
-inline bool HasColumn(const casacore::Table& table, const string& column) {
+inline bool HasColumn(const casacore::Table& table, const std::string& column) {
   return table.tableDesc().isColumn(column);
 }
 
@@ -110,9 +109,55 @@ inline bool HasColumn(const casacore::Table& table, const string& column) {
  * @return Table (casacore::Table)
  */
 inline casacore::Table GetSubTable(const casacore::Table& table,
-                                   const string& name) {
+                                   const std::string& name) {
   return table.keywordSet().asTable(name);
 }
+
+/**
+ * @returns The list of ra,dec delay directions in radians.
+ */
+inline std::vector<std::pair<double, double>> ReadDelayDirections(
+    const casacore::MSField& field_table,
+    const casacore::MSAntenna& antenna_table) {
+  casacore::MPosition::ScalarColumn antPosColumn(
+      antenna_table,
+      antenna_table.columnName(casacore::MSAntennaEnums::POSITION));
+  casacore::MPosition antenna0 = antPosColumn(0);
+  casacore::MDirection::ScalarColumn delay_dir_col(
+      field_table,
+      casacore::MSField::columnName(casacore::MSFieldEnums::DELAY_DIR));
+  casacore::MEpoch::ScalarColumn time_column(
+      field_table, casacore::MSField::columnName(casacore::MSFieldEnums::TIME));
+
+  std::vector<std::pair<double, double>> directions;
+  for (std::size_t field_id = 0; field_id != field_table.nrow(); ++field_id) {
+    casacore::MDirection delay_dir = delay_dir_col(field_id);
+    casacore::MEpoch field_time = time_column(field_id);
+    casacore::MeasFrame frame(antenna0, field_time);
+    casacore::MDirection::Ref j2000_ref(casacore::MDirection::J2000, frame);
+    casacore::MDirection j2000 =
+        casacore::MDirection::Convert(delay_dir, j2000_ref)();
+    const casacore::Vector<double> value = delay_dir.getValue().get();
+    directions.emplace_back(value[0], value[1]);
+  }
+  return directions;
+}
+
+/**
+ * Creates a casacore::MDirection object from RA and Dec coordinates,
+ * using J2000 as reference.
+ *
+ * @param ra Right ascension in radians.
+ * @param dec Declination in radians.
+ * @return casacore::MDirection object with the given RA and Dec in J2000.
+ */
+inline casacore::MDirection RaDecToDirection(double ra, double dec) {
+  const casacore::Unit unit("rad");
+  return casacore::MDirection(casacore::Quantity(ra, unit),
+                              casacore::Quantity(dec, unit),
+                              casacore::MDirection::J2000);
+}
+
 }  // namespace common
 }  // namespace everybeam
 #endif  // EVERYBEAM_COMMON_CASAUTIL_H_

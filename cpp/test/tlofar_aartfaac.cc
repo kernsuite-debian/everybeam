@@ -13,7 +13,6 @@
 #include "../elementresponse.h"
 #include "../load.h"
 
-using aocommon::CoordinateSystem;
 using everybeam::BeamMode;
 using everybeam::ElementResponseModel;
 using everybeam::Load;
@@ -43,8 +42,8 @@ const double kDl = 0.5 * M_PI / 180.;
 const double kDm = 0.5 * M_PI / 180.;
 const double kShiftL = 0.0;
 const double kShiftM = 0.0;
-const CoordinateSystem kCoordSystem = {kWidth, kHeight, kRa,     kDec,
-                                       kDl,    kDm,     kShiftL, kShiftM};
+const aocommon::CoordinateSystem kCoordSystem = {
+    kWidth, kHeight, kRa, kDec, kDl, kDm, kShiftL, kShiftM};
 
 std::unique_ptr<Telescope> LoadAartfaacTelescope(const Options& options) {
   std::unique_ptr<Telescope> telescope = Load(AARTFAAC_LBA_MOCK_MS, options);
@@ -70,11 +69,15 @@ BOOST_AUTO_TEST_CASE(load) {
     options.element_response_model = ElementResponseModel::kLOBES;
     std::unique_ptr<Telescope> telescope = LoadAartfaac6Telescope(options);
     BOOST_CHECK(dynamic_cast<LOFAR*>(telescope.get()));
+
+    BOOST_CHECK(!telescope->IsHomogeneous());
   }
   {
     options.element_response_model = ElementResponseModel::kHamakerLba;
     std::unique_ptr<Telescope> telescope = LoadAartfaacTelescope(options);
     BOOST_CHECK(dynamic_cast<LOFAR*>(telescope.get()));
+
+    BOOST_CHECK(!telescope->IsHomogeneous());
   }
 }
 
@@ -189,8 +192,10 @@ BOOST_AUTO_TEST_CASE(under_horizon_point) {
   // Compute point response
   std::unique_ptr<PointResponse> point_response =
       telescope->GetPointResponse(kTime);
-  aocommon::MC2x2F value = aocommon::MC2x2F::Unity();
-  point_response->Response(BeamMode::kFull, value.Data(), kCoordSystem.ra,
+
+  std::complex<float> value[4];
+  aocommon::MC2x2F::Unity().AssignTo(value);
+  point_response->Response(BeamMode::kFull, value, kCoordSystem.ra,
                            -M_PI /* always under the horizon for Aartfaac */,
                            kFrequency, station_index, 0);
 
@@ -205,8 +210,8 @@ BOOST_AUTO_TEST_CASE(under_horizon_grid) {
   std::unique_ptr<Telescope> telescope = LoadAartfaacTelescope(options);
   const size_t width = 16;
   const size_t height = 16;
-  const CoordinateSystem under_horizon = {width, height, kRa,     kDec,
-                                          0.4,   0.4,    kShiftL, kShiftM};
+  const aocommon::CoordinateSystem under_horizon = {
+      width, height, kRa, kDec, 0.4, 0.4, kShiftL, kShiftM};
   std::unique_ptr<GriddedResponse> grid_response =
       telescope->GetGriddedResponse(under_horizon);
   std::vector<std::complex<float>> response(4 * width * height);
@@ -291,15 +296,19 @@ BOOST_AUTO_TEST_CASE(point_response_lobes, *boost::unit_test::tolerance(1e-8)) {
     const int lofar_station = 1 + i / 48;
     const int lofar_element = i % 48;
 
-    const aocommon::MC2x2 response_lofar = point_lofar.ElementResponse(
-        lofar_station, kFrequency, kDirection, lofar_element);
-    const aocommon::MC2x2 response_aartfaac = point_aartfaac.ElementResponse(
-        i, kFrequency, kDirection, lofar_element);
+    aocommon::MC2x2 response_lofar;
+    point_lofar.ElementResponse(&response_lofar, lofar_station,
+                                std::span(&kFrequency, 1), kDirection,
+                                lofar_element);
+    aocommon::MC2x2 response_aartfaac;
+    point_aartfaac.ElementResponse(&response_aartfaac, i,
+                                   std::span(&kFrequency, 1), kDirection,
+                                   lofar_element);
 
-    BOOST_CHECK_EQUAL(response_lofar[0], response_aartfaac[0]);
-    BOOST_CHECK_EQUAL(response_lofar[1], response_aartfaac[1]);
-    BOOST_CHECK_EQUAL(response_lofar[2], response_aartfaac[2]);
-    BOOST_CHECK_EQUAL(response_lofar[3], response_aartfaac[3]);
+    BOOST_CHECK_EQUAL(response_lofar.Get(0), response_aartfaac.Get(0));
+    BOOST_CHECK_EQUAL(response_lofar.Get(1), response_aartfaac.Get(1));
+    BOOST_CHECK_EQUAL(response_lofar.Get(2), response_aartfaac.Get(2));
+    BOOST_CHECK_EQUAL(response_lofar.Get(3), response_aartfaac.Get(3));
   }
 }
 

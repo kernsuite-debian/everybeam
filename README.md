@@ -17,6 +17,7 @@ This package also provides an abstract interface to a selection of beam response
  * OSKAR spherical wave model
  * OSKAR-dipole: work in progress
  * LOBEs: work in progress. A coefficient file is currently only available for a limited number of LOFAR stations. Selecting the LOBEs model defaults back to Hamaker, in case no coefficient file is available.
+ * Gridded EEP data.
 
 EveryBeam replaces the stand alone version of the LOFAR station response library (LOFARBeam).
 

@@ -4,6 +4,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 
+#include <aocommon/matrix2x2.h>
+
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 
 #include "beammode.h"
@@ -17,15 +19,13 @@
 #include "telescope/phasedarray.h"
 #include "telescope/lofar.h"
 #include "telescope/oskar.h"
+#include "telescope/mwa.h"
 #include "telescope/skamid.h"
-
-#include <aocommon/matrix2x2.h>
 
 namespace py = pybind11;
 
 using casacore::MeasurementSet;
 
-using aocommon::CoordinateSystem;
 using everybeam::BeamMode;
 using everybeam::BeamNormalisationMode;
 using everybeam::Options;
@@ -35,6 +35,7 @@ using everybeam::griddedresponse::GriddedResponse;
 using everybeam::pointresponse::PhasedArrayPoint;
 using everybeam::pointresponse::PointResponse;
 using everybeam::telescope::LOFAR;
+using everybeam::telescope::MWA;
 using everybeam::telescope::OSKAR;
 using everybeam::telescope::PhasedArray;
 using everybeam::telescope::SkaMid;
@@ -61,7 +62,9 @@ py::array_t<std::complex<T>> cast_tensor(const std::complex<T>* buffer,
 // Cast aocommon::MC2x2 to py::array
 py::array_t<std::complex<double>> cast_matrix(const aocommon::MC2x2& matrix) {
   // Solution from: https://github.com/pybind/pybind11/issues/1299
-  return cast_tensor<double>(matrix.Data(), {2, 2});
+  std::complex<double> matrix_data[4];
+  matrix.AssignTo(matrix_data);
+  return cast_tensor<double>(matrix_data, {2, 2});
 }
 
 // Cast vector of aocommon complex matrices (MC2x2/MC4x4) to numpy tensor
@@ -88,7 +91,7 @@ py::array_t<std::complex<double>> cast_tensor_mc(
 void check_station_index(size_t idx, size_t idx_max,
                          const std::string& prefix) {
   if (idx >= idx_max) {
-    throw std::runtime_error(
+    throw std::invalid_argument(
         prefix + ": Requested station index exceeds number of stations.");
   }
 }
@@ -120,6 +123,22 @@ void apply_differential_beam(aocommon::MC2x2& lhs, const aocommon::MC2x2& rhs) {
   // 2) and multiplying the inverse with response (rhs)
   lhs *= rhs;
 }
+
+inline void check_one_d_array(const py::array& array, const std::string& name) {
+  const size_t n_dimensions = static_cast<size_t>(array.ndim());
+  if (n_dimensions != 1) {
+    throw std::invalid_argument(name + " expects 1-dimensional array, " +
+                                std::to_string(n_dimensions) + " provided");
+  }
+}
+
+inline void check_array_not_empty(const py::array& array,
+                                  const std::string& message) {
+  if (array.size() == 0) {
+    throw std::invalid_argument(message + " must not be empty");
+  }
+}
+
 }  // namespace
 
 /**
@@ -134,7 +153,7 @@ class PyTelescope : public Telescope {
   using Telescope::Telescope;
 
   GriddedResponse* GetGriddedResponseWrapper(
-      const CoordinateSystem& coordinate_system) {
+      const aocommon::CoordinateSystem& coordinate_system) {
     PYBIND11_OVERLOAD_PURE(GriddedResponse*, Telescope, GetGriddedResponse,
                            coordinate_system);
   }
@@ -153,13 +172,11 @@ py::array_t<std::complex<double>> StationResponse(PhasedArray& self,
       static_cast<PhasedArrayPoint&>(*point_response);
   phased_array_point.SetParalacticRotation(rotate);
 
-  std::mutex mutex;
   const aocommon::MC2x2 response =
       (self.GetOptions().beam_normalisation_mode ==
        BeamNormalisationMode::kPreApplied)
           ? aocommon::MC2x2::Unity()
-          : phased_array_point.Response(BeamMode::kFull, idx, freq, direction,
-                                        &mutex);
+          : phased_array_point.Response(BeamMode::kFull, idx, freq, direction);
   return cast_matrix(response);
 }
 
@@ -194,8 +211,9 @@ void init_telescope(py::module& m) {
       // elegant way, see https://github.com/pybind/pybind11/issues/2619
       .def(
           "gridded_response",
-          [](Telescope& self, const CoordinateSystem& coordinate_system,
-             double time, double freq, size_t station_idx,
+          [](Telescope& self,
+             const aocommon::CoordinateSystem& coordinate_system, double time,
+             double freq, size_t station_idx,
              size_t field_idx) -> py::array_t<std::complex<float>> {
             check_station_index(station_idx, self.GetNrStations(),
                                 "gridded_response");
@@ -236,8 +254,9 @@ void init_telescope(py::module& m) {
           py::arg("station_index"), py::kw_only(), py::arg("field_index") = 0)
       .def(
           "gridded_response",
-          [](Telescope& self, const CoordinateSystem& coordinate_system,
-             double time, double freq,
+          [](Telescope& self,
+             const aocommon::CoordinateSystem& coordinate_system, double time,
+             double freq,
              size_t field_idx) -> py::array_t<std::complex<float>> {
             const size_t nr_stations = self.GetNrStations();
             std::unique_ptr<GriddedResponse> grid_response =
@@ -275,7 +294,8 @@ void init_telescope(py::module& m) {
           py::kw_only(), py::arg("field_index") = 0)
       .def(
           "undersampled_response",
-          [](Telescope& self, const CoordinateSystem& coordinate_system,
+          [](Telescope& self,
+             const aocommon::CoordinateSystem& coordinate_system,
              const py::array_t<double>& time, double freq,
              size_t undersampling_factor,
              const py::array_t<double>& baseline_weights, size_t field_id) {
@@ -295,13 +315,13 @@ void init_telescope(py::module& m) {
 
             // Call overload depending on the size of the time_vec
             if (time_vec.size() == 1) {
-              grid_response->IntegratedResponse(BeamMode::kFull, buffer.data(),
-                                                time_vec[0], freq, field_id,
-                                                undersampling_factor, bw_vec);
+              grid_response->IntegratedCorrection(
+                  BeamMode::kFull, buffer.data(), time_vec[0], freq, field_id,
+                  undersampling_factor, bw_vec, false);
             } else {
-              grid_response->IntegratedResponse(BeamMode::kFull, buffer.data(),
-                                                time_vec, freq, field_id,
-                                                undersampling_factor, bw_vec);
+              grid_response->IntegratedCorrection(
+                  BeamMode::kFull, buffer.data(), time_vec, freq, field_id,
+                  undersampling_factor, bw_vec, false);
             }
             // The Hermitian matrices need to be stored as a Matrix4x4
             const size_t npixels =
@@ -447,7 +467,11 @@ void init_telescope(py::module& m) {
           "station_response",
           [](PhasedArray& self, double time, size_t idx, size_t channel,
              bool rotate) -> py::array_t<std::complex<double>> {
-            if (channel >= self.GetNrChannels()) {
+            if (self.GetNrChannels() == 0) {
+              throw std::runtime_error(
+                  "Telescope has no channel information. Please supply an "
+                  "actual frequency instead of a channel index.");
+            } else if (channel >= self.GetNrChannels()) {
               throw std::runtime_error(
                   "Requested channel index exceeds channel count.");
             }
@@ -481,11 +505,18 @@ void init_telescope(py::module& m) {
           "station_response",
           [](PhasedArray& self, double time, size_t idx,
              bool rotate) -> py::array_t<std::complex<double>> {
+            const size_t nr_channels = self.GetNrChannels();
+
+            if (nr_channels == 0) {
+              throw std::runtime_error(
+                  "Telescope has no channel information. Computing the station "
+                  "response for all channels is not possible.");
+            }
+
             // NOTE: reusing another station_response can be expected
             // to be slightly less efficient than making a dedicated
             // implementation - no use can be made of cached direction
             // vectors. It, however, considerably reduces the code base.
-            const size_t nr_channels = self.GetNrChannels();
 
             py::array_t<std::complex<double>> response(
                 {nr_channels, size_t(2), size_t(2)});
@@ -521,6 +552,12 @@ void init_telescope(py::module& m) {
              bool rotate) -> py::array_t<std::complex<double>> {
             const size_t nr_stations = self.GetNrStations();
             const size_t nr_channels = self.GetNrChannels();
+
+            if (nr_channels == 0) {
+              throw std::runtime_error(
+                  "Telescope has no channel information. Computing the station "
+                  "response for all channels is not possible.");
+            }
 
             py::array_t<std::complex<double>> response(
                 {nr_stations, nr_channels, size_t(2), size_t(2)});
@@ -592,7 +629,6 @@ void init_telescope(py::module& m) {
             } else {
               return cast_matrix(response);
             }
-            return cast_matrix(response);
           },
           R"pbdoc(
         Get station response in user-specified direction
@@ -626,17 +662,123 @@ void init_telescope(py::module& m) {
           py::arg("rotate") = true)
       .def(
           "station_response",
+          [](PhasedArray& self,
+             const py::array_t<double, py::array::c_style> pytimes,
+             const py::array_t<size_t> pyindices,
+             const py::array_t<double, py::array::c_style |
+                                           py::array::forcecast>& pyfreqs,
+             const py::array_t<double>& pydirection,
+             const py::array_t<double>& pystation0,
+             const py::array_t<double>& pytile0,
+             bool rotate) -> py::array_t<std::complex<double>> {
+            for (py::ssize_t s = 0; s < pyindices.size(); ++s) {
+              check_station_index(pyindices.data()[s], self.GetNrStations(),
+                                  "station_response");
+            }
+            check_array_not_empty(pyfreqs, "station_response: frequencies");
+            check_one_d_array(pyfreqs, "station_response: frequencies");
+
+            check_array_not_empty(pyindices, "station_response: indices");
+            check_one_d_array(pyindices, "station_response: indices");
+
+            check_array_not_empty(pytimes, "station_response: times");
+            check_one_d_array(pytimes, "station_response: times");
+
+            const size_t n_freqs = static_cast<size_t>(pyfreqs.size());
+            const size_t n_stations = static_cast<size_t>(pyindices.size());
+            const size_t n_times = static_cast<size_t>(pytimes.size());
+
+            const std::span<const double> freqs(pyfreqs.data(), n_freqs);
+
+            const vector3r_t direction = np2vector3r_t(pydirection);
+            const vector3r_t station0 = np2vector3r_t(pystation0);
+            const vector3r_t tile0 =
+                pytile0.shape()[0] == 0 ? station0 : np2vector3r_t(pytile0);
+
+            std::vector<aocommon::MC2x2> responses(n_times * n_stations *
+                                                   n_freqs);
+
+            std::vector<aocommon::MC2x2> responses_diff;
+            if (self.GetOptions().beam_normalisation_mode ==
+                BeamNormalisationMode::kPreApplied) {
+              responses_diff.resize(n_freqs);
+            }
+
+            for (size_t t = 0; t < n_times; ++t) {
+              std::unique_ptr<PointResponse> point_response =
+                  self.GetPointResponse(pytimes.data()[t]);
+              PhasedArrayPoint& phased_array_point =
+                  static_cast<PhasedArrayPoint&>(*point_response);
+              phased_array_point.SetParalacticRotation(rotate);
+
+              for (size_t s = 0; s < n_stations; ++s) {
+                aocommon::MC2x2* station_responses =
+                    responses.data() + (t * n_stations + s) * n_freqs;
+                phased_array_point.UnnormalisedResponse(
+                    station_responses, BeamMode::kFull, pyindices.data()[s],
+                    freqs, direction, station0, tile0);
+
+                if (self.GetOptions().beam_normalisation_mode ==
+                    BeamNormalisationMode::kPreApplied) {
+                  const ItrfConverter itrf_converter(pytimes.data()[t]);
+                  const vector3r_t diff_beam_centre =
+                      itrf_converter.ToItrf(self.GetPreappliedBeamDirection());
+
+                  phased_array_point.UnnormalisedResponse(
+                      responses_diff.data(), BeamMode::kFull,
+                      pyindices.data()[s], freqs, diff_beam_centre, station0,
+                      tile0);
+
+                  for (size_t i = 0; i < n_freqs; ++i) {
+                    aocommon::MC2x2& response = station_responses[i];
+                    apply_differential_beam(responses_diff[i], response);
+                    response = responses_diff[i];
+                  }
+                }
+              }
+            }
+            return cast_tensor_mc<4, aocommon::MC2x2>(
+                responses, {n_times, n_stations, n_freqs, 2, 2});
+          },
+          R"pbdoc(
+        Get station response in user-specified direction for multiple times, stations and frequencies.
+
+        Parameters
+        ----------
+        times: np.1darray
+            Times in modified Julian date, UTC, in seconds (MJD(UTC), s)
+        station_indexes: np.1darray of int
+            Array of station indices to evaluate.
+        freqs: np.1darray
+            Frequencies of the plane wave (Hz)
+        direction: np.1darray
+            Direction of arrival (ITRF, m)
+        station0_direction: np.1darray
+            Station beam former reference direction (ITRF, m)
+        tile0_direction: np.1darray, optional
+            Tile beam former reference direction (ITRF, m). Defaults to ``station0``.
+        rotate: bool, optional
+            Apply paralactic angle rotation? ``[True/False]`` Defaults to ``True``
+
+        Returns
+        -------
+        np.ndarray
+            Response array of shape ``[n_times, n_stations, n_freqs, 2, 2]``
+       )pbdoc",
+          py::arg("times"), py::arg("station_indexes"), py::arg("freqs"),
+          py::arg("direction"), py::arg("station0_direction"),
+          py::arg("tile0_direction") = py::array_t<double>(),
+          py::arg("rotate") = true)
+      .def(
+          "station_response",
           [](PhasedArray& self, double time, size_t idx, double freq, double ra,
              double dec, size_t field_id) -> py::array_t<std::complex<float>> {
             std::unique_ptr<PointResponse> point_response =
                 self.GetPointResponse(time);
-            PhasedArrayPoint& phased_array_point =
-                static_cast<PhasedArrayPoint&>(*point_response);
 
             py::array_t<std::complex<float>> response({size_t(2), size_t(2)});
-            phased_array_point.Response(BeamMode::kFull,
-                                        response.mutable_data(), ra, dec, freq,
-                                        idx, field_id);
+            point_response->Response(BeamMode::kFull, response.mutable_data(),
+                                     ra, dec, freq, idx, field_id);
             return response;
           },
           R"pbdoc(
@@ -829,36 +971,43 @@ void init_telescope(py::module& m) {
             }
 
             if (frequencies.size() == 0) {
-              frequencies.resize({self.GetNrChannels()});
-              for (size_t i = 0; i < self.GetNrChannels(); ++i) {
+              const size_t nr_channels = self.GetNrChannels();
+              if (nr_channels == 0) {
+                throw std::runtime_error(
+                    "Telescope has no channel information. Computing the array "
+                    "factor for all channels is not possible.");
+              }
+              frequencies.resize({nr_channels});
+              for (size_t i = 0; i < nr_channels; ++i) {
                 frequencies.mutable_data()[i] = self.GetChannelFrequency(i);
               }
             }
 
             // Compose the output shape. When the station index or frequency
             // argument is a single scalar, the number of dimensions is zero.
-            std::vector<size_t> output_shape;
+            std::vector<size_t> result_shape;
             for (int d = 0; d < station_indices.ndim(); ++d) {
-              output_shape.push_back(station_indices.shape()[d]);
+              result_shape.push_back(station_indices.shape()[d]);
             }
             for (int d = 0; d < frequencies.ndim(); ++d) {
-              output_shape.push_back(frequencies.shape()[d]);
+              result_shape.push_back(frequencies.shape()[d]);
             }
             size_t n_directions = 1;
             for (int d = 0; d < directions.ndim() - 1; ++d) {
-              output_shape.push_back(directions.shape()[d]);
+              result_shape.push_back(directions.shape()[d]);
               n_directions *= directions.shape()[d];
             }
-            output_shape.push_back(2);
-            output_shape.push_back(2);
+            result_shape.push_back(2);
+            result_shape.push_back(2);
 
-            py::array_t<std::complex<double>> response(output_shape);
+            py::array_t<std::complex<double>> result(result_shape);
             static_assert(sizeof(aocommon::MC2x2) ==
                           2 * 2 * sizeof(std::complex<double>));
-            aocommon::MC2x2* response_ptr =
-                reinterpret_cast<aocommon::MC2x2*>(response.mutable_data());
-            const vector3r_t* direction_ptr =
-                reinterpret_cast<const vector3r_t*>(directions.data());
+            // DO NOT reinterpret_cast<aocommon::MC2x2*>(result_ptr) !
+            // AVX instructions using that pointer may give segmentation faults,
+            // since result_ptr may not be aligned to 32 bytes.
+            std::complex<double>* result_ptr = result.mutable_data();
+            const double* const direction_ptr = directions.data();
 
             const vector3r_t station0 = np2vector3r_t(pystation0);
             const vector3r_t tile0 =
@@ -872,16 +1021,20 @@ void init_telescope(py::module& m) {
             for (int s = 0; s < station_indices.size(); ++s) {
               for (int f = 0; f < frequencies.size(); ++f) {
                 for (size_t d = 0; d < n_directions; ++d) {
-                  // Diagonal to 2x2 matrix
-                  *response_ptr = phased_array_point.UnnormalisedResponse(
-                      BeamMode::kArrayFactor, station_indices.data()[s],
-                      frequencies.data()[f], direction_ptr[d], station0, tile0);
-                  ++response_ptr;
+                  const vector3r_t direction{direction_ptr[3 * d + 0],
+                                             direction_ptr[3 * d + 1],
+                                             direction_ptr[3 * d + 2]};
+                  const aocommon::MC2x2 response =
+                      phased_array_point.UnnormalisedResponse(
+                          BeamMode::kArrayFactor, station_indices.data()[s],
+                          frequencies.data()[f], direction, station0, tile0);
+                  response.AssignTo(result_ptr);
+                  result_ptr += 4;  // An aocommon::MC2x2 has 4 complex doubles.
                 }
               }
             }
 
-            return response;
+            return result;
           },
           R"pbdoc(
         Get array factor for a given station in prescribed direction, with user-defined
@@ -924,12 +1077,49 @@ void init_telescope(py::module& m) {
         Inherits from :func:`~everybeam.PhasedArray`.
         )pbdoc");
 
-  // TODO: other telescopes:
-  // py::class_<MWA, Telescope>(m, "MWA");
+  py::class_<MWA, Telescope>(m, "MWA", R"pbdoc(
+        Class to get beam responses for MWA observations.
+        Inherits from :func:`~everybeam.Telescope`.
+        )pbdoc")
+      .def_property_readonly("is_homogeneous", &MWA::IsHomogeneous)
+      .def(
+          "station_response",
+          [](MWA& self, double time, size_t station_idx, double frequency,
+             const py::array_t<double>& direction)
+              -> py::array_t<std::complex<double>> {
+            check_station_index(station_idx, self.GetNrStations(),
+                                "station_response");
+            const vector3r_t direction_itrf = np2vector3r_t(direction);
+            std::unique_ptr<PointResponse> point_response =
+                self.GetPointResponse(time);
+            return cast_matrix(point_response->Response(
+                BeamMode::kFull, station_idx, frequency, direction_itrf));
+          },
+          R"pbdoc(
+        Get the full Jones response in an ITRF source direction.
+
+        Parameters
+        ----------
+        time: float
+            Evaluation time in MJD(UTC) seconds.
+        station_idx: int
+            Zero-based station index.
+        frequency: float
+            Frequency in Hz.
+        direction: np.ndarray
+            Three-element ITRF unit vector for the source direction.
+
+        Returns
+        -------
+        np.ndarray
+            Jones matrix of shape [2, 2], dtype complex128.
+       )pbdoc",
+          py::arg("time"), py::arg("station_idx"), py::arg("frequency"),
+          py::arg("direction"));
 
   // py::class_<Dish, Telescope>(m, "Dish");
 
-  // py::class_<VLA, Dish>(m, "MWA");
+  // py::class_<VLA, Dish>(m, "VLA");
 
   py::class_<SkaMid, Telescope>(m, "SkaMid", R"pbdoc(
         Class to get beam responses for (simulated) SKA-MID observations.

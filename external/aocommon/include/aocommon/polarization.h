@@ -72,13 +72,11 @@ class Polarization {
     DiagonalInstrumental
   };
 
-  static size_t TypeToIndex(enum PolarizationEnum polarization,
-                            size_t polCountInSet) {
+  static size_t TypeToIndex(enum PolarizationEnum polarization, size_t polCountInSet) {
     switch (polCountInSet) {
       case 1:
         if (polarization != StokesI)
-          throw std::runtime_error(
-              "TypeTo4PolIndex(): can't convert given polarization to index");
+          throw std::runtime_error("TypeTo4PolIndex(): can't convert given polarization to index");
         else
           return 0;
       case 2:
@@ -106,8 +104,7 @@ class Polarization {
                 "TypeTo4PolIndex(): can't convert given polarization to index");
         }
       default:
-        throw std::runtime_error(
-            "TypeTo4PolIndex(): can't convert given polarization to index");
+        throw std::runtime_error("TypeTo4PolIndex(): can't convert given polarization to index");
     }
   }
 
@@ -138,8 +135,7 @@ class Polarization {
       case 12:
         return YY;
       default:
-        throw std::runtime_error(
-            "AipsIndexToEnum(): unknown aips polarization index");
+        throw std::runtime_error("AipsIndexToEnum(): unknown aips polarization index");
     }
   }
 
@@ -175,8 +171,7 @@ class Polarization {
   }
 
   static bool TypeToIndex(enum PolarizationEnum polarization,
-                          const std::vector<PolarizationEnum>& polList,
-                          size_t& index) {
+                          const std::vector<PolarizationEnum>& polList, size_t& index) {
     for (size_t i = 0; i != polList.size(); ++i) {
       if (polList[i] == polarization) {
         index = i;
@@ -187,11 +182,9 @@ class Polarization {
   }
 
   template <typename Range>
-  static bool TypeToIndex(enum PolarizationEnum polarization,
-                          const Range& polList, size_t& index) {
+  static bool TypeToIndex(enum PolarizationEnum polarization, const Range& polList, size_t& index) {
     size_t curIndex = 0;
-    for (typename Range::const_iterator i = polList.begin(); i != polList.end();
-         ++i, ++curIndex) {
+    for (typename Range::const_iterator i = polList.begin(); i != polList.end(); ++i, ++curIndex) {
       if (*i == polarization) {
         index = curIndex;
         return true;
@@ -220,8 +213,8 @@ class Polarization {
   }
 
   static bool IsStokes(enum PolarizationEnum polarization) {
-    return polarization == StokesI || polarization == StokesQ ||
-           polarization == StokesU || polarization == StokesV;
+    return polarization == StokesI || polarization == StokesQ || polarization == StokesU ||
+           polarization == StokesV;
   }
 
   static size_t TypeTo4PolIndex(enum PolarizationEnum polarization) {
@@ -235,8 +228,7 @@ class Polarization {
       case YY:
         return 3;
       default:
-        throw std::runtime_error(
-            "TypeTo4PolIndex(): can't convert given polarization to index");
+        throw std::runtime_error("TypeTo4PolIndex(): can't convert given polarization to index");
     }
   }
 
@@ -312,41 +304,33 @@ class Polarization {
     return "Unknown polarization";
   }
 
-  static bool HasFullPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
-    return HasFullLinearPolarization(polarizations) ||
-           HasFullStokesPolarization(polarizations) ||
+  static bool HasFullPolarization(const std::set<PolarizationEnum>& polarizations) {
+    return HasFullLinearPolarization(polarizations) || HasFullStokesPolarization(polarizations) ||
            (polarizations.count(RR) > 0 && polarizations.count(RL) > 0 &&
             polarizations.count(LR) > 0 && polarizations.count(LL) > 0);
   }
 
-  static bool HasFullLinearPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
+  static bool HasFullLinearPolarization(const std::set<PolarizationEnum>& polarizations) {
     return (polarizations.count(XX) > 0 && polarizations.count(XY) > 0 &&
             polarizations.count(YX) > 0 && polarizations.count(YY) > 0);
   }
 
-  static bool HasFullCircularPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
+  static bool HasFullCircularPolarization(const std::set<PolarizationEnum>& polarizations) {
     return (polarizations.count(LL) > 0 && polarizations.count(LR) > 0 &&
             polarizations.count(RL) > 0 && polarizations.count(RR) > 0);
   }
 
-  static bool HasFullStokesPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
-    return (
-        polarizations.count(StokesI) > 0 && polarizations.count(StokesQ) > 0 &&
-        polarizations.count(StokesU) > 0 && polarizations.count(StokesV) > 0);
+  static bool HasFullStokesPolarization(const std::set<PolarizationEnum>& polarizations) {
+    return (polarizations.count(StokesI) > 0 && polarizations.count(StokesQ) > 0 &&
+            polarizations.count(StokesU) > 0 && polarizations.count(StokesV) > 0);
   }
 
-  static bool HasDualPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
+  static bool HasDualPolarization(const std::set<PolarizationEnum>& polarizations) {
     return HasDualLinearPolarization(polarizations) ||
            (polarizations.count(RR) > 0 && polarizations.count(LL) > 0);
   }
 
-  static bool HasDualLinearPolarization(
-      const std::set<PolarizationEnum>& polarizations) {
+  static bool HasDualLinearPolarization(const std::set<PolarizationEnum>& polarizations) {
     return (polarizations.count(XX) > 0 && polarizations.count(YY) > 0);
   }
 
@@ -380,22 +364,13 @@ class Polarization {
     else if (str == "LL")
       return LL;
     else
-      throw std::runtime_error(
-          std::string("Could not parse polarization string: ") + str);
+      throw std::runtime_error(std::string("Could not parse polarization string: ") + str);
   }
 
   static std::set<PolarizationEnum> ParseList(const std::string& listStr) {
     std::set<PolarizationEnum> list;
-    enum {
-      StartSt,
-      GotXSt,
-      GotYSt,
-      GotLSt,
-      GotRSt,
-      GotSeperatorSt
-    } state = StartSt;
-    for (std::string::const_iterator i = listStr.begin(); i != listStr.end();
-         ++i) {
+    enum { StartSt, GotXSt, GotYSt, GotLSt, GotRSt, GotSeperatorSt } state = StartSt;
+    for (std::string::const_iterator i = listStr.begin(); i != listStr.end(); ++i) {
       char c = (*i >= 'a' && *i <= 'z') ? *i - ('a' - 'A') : *i;
       switch (c) {
         case 'X':
@@ -407,8 +382,7 @@ class Polarization {
             else if (state == GotYSt)
               list.insert(YX);
             else
-              throw std::runtime_error(
-                  "Invalid polarization list: parse error near 'X'");
+              throw std::runtime_error("Invalid polarization list: parse error near 'X'");
             state = StartSt;
           }
           break;
@@ -421,8 +395,7 @@ class Polarization {
             else if (state == GotYSt)
               list.insert(YY);
             else
-              throw std::runtime_error(
-                  "Invalid polarization list: parse error near 'Y'");
+              throw std::runtime_error("Invalid polarization list: parse error near 'Y'");
             state = StartSt;
           }
           break;
@@ -435,8 +408,7 @@ class Polarization {
             else if (state == GotLSt)
               list.insert(LR);
             else
-              throw std::runtime_error(
-                  "Invalid polarization list: parse error near 'R'");
+              throw std::runtime_error("Invalid polarization list: parse error near 'R'");
             state = StartSt;
           }
           break;
@@ -449,8 +421,7 @@ class Polarization {
             else if (state == GotLSt)
               list.insert(LL);
             else
-              throw std::runtime_error(
-                  "Invalid polarization list: parse error near 'L'");
+              throw std::runtime_error("Invalid polarization list: parse error near 'L'");
             state = StartSt;
           }
           break;
@@ -458,32 +429,28 @@ class Polarization {
           if (state == StartSt || state == GotSeperatorSt)
             list.insert(StokesI);
           else
-            throw std::runtime_error(
-                "Invalid polarization list: parse error near 'I'");
+            throw std::runtime_error("Invalid polarization list: parse error near 'I'");
           state = StartSt;
           break;
         case 'Q':
           if (state == StartSt || state == GotSeperatorSt)
             list.insert(StokesQ);
           else
-            throw std::runtime_error(
-                "Invalid polarization list: parse error near 'Q'");
+            throw std::runtime_error("Invalid polarization list: parse error near 'Q'");
           state = StartSt;
           break;
         case 'U':
           if (state == StartSt || state == GotSeperatorSt)
             list.insert(StokesU);
           else
-            throw std::runtime_error(
-                "Invalid polarization list: parse error near 'U'");
+            throw std::runtime_error("Invalid polarization list: parse error near 'U'");
           state = StartSt;
           break;
         case 'V':
           if (state == StartSt || state == GotSeperatorSt)
             list.insert(StokesV);
           else
-            throw std::runtime_error(
-                "Invalid polarization list: parse error near 'V'");
+            throw std::runtime_error("Invalid polarization list: parse error near 'V'");
           state = StartSt;
           break;
         case ',':
@@ -492,24 +459,118 @@ class Polarization {
           if (state == StartSt)
             state = GotSeperatorSt;
           else
-            throw std::runtime_error(
-                "Invalid polarization list: parse error near seperator");
+            throw std::runtime_error("Invalid polarization list: parse error near seperator");
           break;
         default:
-          using std::literals::string_literals::operator"" s;
-          throw std::runtime_error(
-              "Invalid polarization list: unexpected symbol '"s + c + "'");
+          using std::literals::string_literals::operator""s;
+          throw std::runtime_error("Invalid polarization list: unexpected symbol '"s + c + "'");
       }
     }
     if (state != StartSt)
-      throw std::runtime_error(
-          "Invalid polarization list: parse error near string end");
+      throw std::runtime_error("Invalid polarization list: parse error near string end");
     return list;
   }
 
+  /**
+   * Converts a set of linearly polarized visibilities to a single specified
+   * polarization component (e.g. Stokes Q). When converting a full set of
+   * linear polarizations to e.g. 4 Stokes parameters, it is more efficient to
+   * use @ref LinearToStokes() instead of calling this function 4 times.
+   * @param linear array of 4 linearly-polarized values (XX, XY, YX and YY).
+   * @param destination polarization type to convert to
+   * @returns The converted value.
+   */
   template <typename NumType>
-  static void LinearToStokes(const std::complex<NumType>* linear,
-                             NumType* stokes) {
+  static std::complex<NumType> ConvertFromLinear(const std::complex<NumType>* linear,
+                                                 PolarizationEnum destination) {
+    constexpr NumType half = 0.5;
+    switch (destination) {
+      case PolarizationEnum::StokesI:
+        return half * (linear[0] + linear[3]);
+      case PolarizationEnum::StokesQ:
+        return half * (linear[0] - linear[3]);
+      case PolarizationEnum::StokesU:
+        return half * (linear[1] + linear[2]);
+      case PolarizationEnum::StokesV:
+        return half * std::complex<NumType>(linear[1].imag() - linear[2].imag(),
+                                            linear[2].real() - linear[1].real());
+      case PolarizationEnum::XX:
+        return linear[0];
+      case PolarizationEnum::XY:
+        return linear[1];
+      case PolarizationEnum::YX:
+        return linear[2];
+      case PolarizationEnum::YY:
+        return linear[3];
+      default:
+        throw std::runtime_error("Conversion from linear polarization not implemented");
+    }
+  }
+
+  /**
+   * Converts a single polarization component to a set of linearly polarized
+   * visibilities. It is therefore the counterpart of @ref ConvertFromLinear().
+   */
+  template <typename NumType>
+  static void ConvertToLinear(std::complex<NumType> source, PolarizationEnum source_polarization,
+                              std::complex<NumType>* linear) {
+    switch (source_polarization) {
+      case PolarizationEnum::StokesI:
+        linear[0] = source;
+        linear[1] = 0.0;
+        linear[2] = 0.0;
+        linear[3] = source;
+        break;
+      case PolarizationEnum::StokesQ:
+        linear[0] = source;
+        linear[1] = 0.0;
+        linear[2] = 0.0;
+        linear[3] = -source;
+        break;
+      case PolarizationEnum::StokesU:
+        linear[0] = 0.0;
+        linear[1] = source;
+        linear[2] = source;
+        linear[3] = 0.0;
+        break;
+      case PolarizationEnum::StokesV:
+        linear[0] = 0.0;
+        linear[1] = std::complex(-source.imag(), source.real());
+        // YX = U - iV
+        linear[2] = std::complex(source.imag(), -source.real());
+        linear[3] = 0.0;
+        break;
+      case PolarizationEnum::XX:
+        linear[0] = source;
+        linear[1] = 0.0;
+        linear[2] = 0.0;
+        linear[3] = 0.0;
+        break;
+      case PolarizationEnum::XY:
+        linear[0] = 0.0;
+        linear[1] = source;
+        linear[2] = 0.0;
+        linear[3] = 0.0;
+        break;
+      case PolarizationEnum::YX:
+        linear[0] = 0.0;
+        linear[1] = 0.0;
+        linear[2] = source;
+        linear[3] = 0.0;
+        break;
+      case PolarizationEnum::YY:
+        linear[0] = 0.0;
+        linear[1] = 0.0;
+        linear[2] = 0.0;
+        linear[3] = source;
+        break;
+      default:
+        throw std::runtime_error("Conversion from linear polarization not implemented");
+    }
+  }
+
+  template <typename NumType>
+  static void LinearToStokes(const std::complex<NumType>* linear, NumType* stokes) {
     // Note comments about X and Y at the top of this file!
     stokes[0] = 0.5 * (linear[0].real() + linear[3].real());
     stokes[1] = 0.5 * (linear[0].real() - linear[3].real());
@@ -518,8 +579,7 @@ class Polarization {
   }
 
   template <typename NumType>
-  static void StokesToLinear(const NumType* stokes,
-                             std::complex<NumType>* linear) {
+  static void StokesToLinear(const NumType* stokes, std::complex<NumType>* linear) {
     linear[0] = stokes[0] + stokes[1];
     linear[1] = std::complex<NumType>(stokes[2], stokes[3]);
     linear[2] = std::complex<NumType>(stokes[2], -stokes[3]);
@@ -527,8 +587,7 @@ class Polarization {
   }
 
   template <typename NumType>
-  static void CircularToStokes(const std::complex<NumType>* circular,
-                               NumType* stokes) {
+  static void CircularToStokes(const std::complex<NumType>* circular, NumType* stokes) {
     stokes[0] = (circular[0] + circular[3]).real() * 0.5;
     stokes[1] = (circular[1] + circular[2]).real() * 0.5;
     stokes[2] = (circular[1] - circular[2]).imag() * 0.5;

@@ -15,21 +15,14 @@ void AiryGrid::Response([[maybe_unused]] BeamMode beam_mode,
                         std::complex<float>* buffer,
                         [[maybe_unused]] double time, double frequency,
                         size_t station_idx, size_t field_id) {
-  // While the AiryGrid class could be made generic, since the Alma
-  // telescope is currently the only telescope making use of this Airy disc
-  // code, we use the specific Alma object here.
   // TODO merge this implementation with the SkaMidTelescope class, which
   // also implements an Airy disc (see also AST-1376).
-  const telescope::Alma& alma_telescope =
-      static_cast<const telescope::Alma&>(*telescope_);
 
-  double pdir_ra;
-  double pdir_dec;
-  std::tie(pdir_ra, pdir_dec) = alma_telescope.GetFieldPointing()[field_id];
-  const telescope::AiryParameters parameters =
-      alma_telescope.GetAiryParameters(station_idx);
+  const double pdir_ra = directions_[field_id].first;
+  const double pdir_dec = directions_[field_id].second;
+  const common::AiryParameters& parameters = airy_parameters_[station_idx];
   circularsymmetric::VoltagePattern vp({frequency},
-                                       parameters.maximum_radius_arc_min);
+                                       parameters.maximum_radius_arcmin);
   vp.EvaluateAiryDisk(parameters.dish_diameter_in_m,
                       parameters.blocked_diameter_in_m);
   vp.Render(buffer, width_, height_, dl_, dm_, ra_, dec_, pdir_ra, pdir_dec,
@@ -39,9 +32,7 @@ void AiryGrid::Response([[maybe_unused]] BeamMode beam_mode,
 void AiryGrid::ResponseAllStations(BeamMode beam_mode,
                                    std::complex<float>* buffer, double time,
                                    double frequency, size_t field_id) {
-  const telescope::Alma& alma_telescope =
-      static_cast<const telescope::Alma&>(*telescope_);
-  if (alma_telescope.IsHomogeneous())
+  if (is_homogeneous_)
     HomogeneousAllStationResponse(beam_mode, buffer, time, frequency, field_id);
   else
     InhomogeneousAllStationResponse(beam_mode, buffer, time, frequency,

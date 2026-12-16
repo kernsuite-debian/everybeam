@@ -9,62 +9,55 @@
 namespace everybeam {
 
 PhasedArrayResponse::PhasedArrayResponse(
-    const telescope::PhasedArray* phased_array)
-    : delay_dir_(phased_array->GetMSProperties().delay_dir),
-      tile_beam_dir_(phased_array->GetMSProperties().tile_beam_dir),
-      preapplied_beam_dir_(phased_array->GetMSProperties().preapplied_beam_dir),
-      preapplied_correction_mode_(
-          phased_array->GetMSProperties().preapplied_correction_mode),
-      beam_normalisation_mode_(
-          phased_array->GetOptions().beam_normalisation_mode),
-      use_channel_frequency_(phased_array->GetOptions().use_channel_frequency),
-      subband_frequency_(phased_array->GetMSProperties().subband_freq),
-      phased_array_(phased_array) {
-  assert(phased_array_);
-}
+    const telescope::PhasedArray& phased_array)
+    : phased_array_(phased_array) {}
 
 bool PhasedArrayResponse::CalculateBeamNormalisation(
     BeamMode beam_mode, double time, double frequency, size_t station_index,
-    aocommon::MC2x2F& inverse_gain) const {
-  const telescope::PhasedArray& phased_array =
-      static_cast<const telescope::PhasedArray&>(*phased_array_);
+    const vector3r_t& ncp, aocommon::MC2x2F& inverse_gain) const {
+  const Options& options = phased_array_.GetOptions();
+  const BeamNormalisationMode beam_normalisation_mode =
+      options.beam_normalisation_mode;
+  const BeamMode preapplied_beam_mode = phased_array_.GetPreappliedBeamMode();
 
-  if (beam_normalisation_mode_ == BeamNormalisationMode::kNone) {
+  if (beam_normalisation_mode == BeamNormalisationMode::kNone) {
     return false;
   }
 
-  const double subband_frequency =
-      use_channel_frequency_ ? frequency : subband_frequency_;
+  const double subband_frequency = options.use_channel_frequency
+                                       ? frequency
+                                       : phased_array_.GetSubbandFrequency();
 
   // if the normalisation mode is kPreApplied, but no beam correction was pre
   // applied then there is nothing to do
-  if (beam_normalisation_mode_ == BeamNormalisationMode::kPreApplied &&
-      preapplied_correction_mode_ == BeamMode::kNone) {
+  if (beam_normalisation_mode == BeamNormalisationMode::kPreApplied &&
+      preapplied_beam_mode == BeamMode::kNone) {
     return false;
   }
 
+  const std::span frequency_list(&frequency, 1);
   // If the normalisation mode is kPreApplied, or kPreAppliedOrFull and the
   // fallback to Full is not needed then the response for the diff_beam_centre_
-  // with preapplied_correction_mode_ needs to be computed
-  if (beam_normalisation_mode_ == BeamNormalisationMode::kPreApplied ||
-      (beam_normalisation_mode_ == BeamNormalisationMode::kPreAppliedOrFull &&
-       preapplied_correction_mode_ != BeamMode::kNone)) {
-    inverse_gain = aocommon::MC2x2F(
-        phased_array.GetStation(station_index)
-            .Response(preapplied_correction_mode_, time, frequency,
-                      diff_beam_centre_, subband_frequency, station0_, tile0_)
-            .Data());
+  // with preapplied_beam_mode_ needs to be computed
+  aocommon::MC2x2 result;
+  if (beam_normalisation_mode == BeamNormalisationMode::kPreApplied ||
+      (beam_normalisation_mode == BeamNormalisationMode::kPreAppliedOrFull &&
+       preapplied_beam_mode != BeamMode::kNone)) {
+    phased_array_.GetStation(station_index)
+        .Response(&result, preapplied_beam_mode, time, frequency_list,
+                  diff_beam_centre_, std::span(&subband_frequency, 1),
+                  station0_, tile0_, false, true, ncp);
   } else {
     // in all other cases the response for the reference direction with
     // beam_mode is needed
-    inverse_gain = aocommon::MC2x2F(
-        phased_array.GetStation(station_index)
-            .Response(beam_mode, time, frequency, diff_beam_centre_,
-                      subband_frequency, station0_, tile0_)
-            .Data());
+    phased_array_.GetStation(station_index)
+        .Response(&result, beam_mode, time, frequency_list, diff_beam_centre_,
+                  std::span(&subband_frequency, 1), station0_, tile0_, false,
+                  true, ncp);
   }
+  inverse_gain = aocommon::MC2x2F(result);
 
-  switch (beam_normalisation_mode_) {
+  switch (beam_normalisation_mode) {
     case BeamNormalisationMode::kFull:
     case BeamNormalisationMode::kPreApplied:
     case BeamNormalisationMode::kPreAppliedOrFull:
@@ -77,10 +70,7 @@ bool PhasedArrayResponse::CalculateBeamNormalisation(
       const float amplitude_inv =
           (norm_inverse_gain == 0.0) ? 0.0
                                      : 1.0 / std::sqrt(0.5 * norm_inverse_gain);
-      inverse_gain[0] = amplitude_inv;
-      inverse_gain[1] = 0.0;
-      inverse_gain[2] = 0.0;
-      inverse_gain[3] = amplitude_inv;
+      inverse_gain = aocommon::MC2x2F(amplitude_inv, 0.0, 0.0, amplitude_inv);
       break;
     }
     case BeamNormalisationMode::kNone:

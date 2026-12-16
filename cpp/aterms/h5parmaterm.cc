@@ -13,6 +13,52 @@ using schaapcommon::h5parm::SolTab;
 namespace everybeam {
 namespace aterms {
 
+LagrangePolynomial::LagrangePolynomial(size_t nr_coeffs,
+                                       const std::vector<double>& l,
+                                       const std::vector<double>& m)
+    : nr_coeffs_(nr_coeffs),
+      nr_pixels_(l.size()),
+      basis_(nr_coeffs_ * nr_pixels_, 1.0) {
+  order_ = ComputeOrder(nr_coeffs_);
+  int k = 0;
+  for (int i = 1; i <= int(order_); ++i) {
+    for (int j = 0; j < i; ++j) {
+      ++k;
+      size_t offset_src = (k - i) * nr_pixels_;
+      size_t offset_dst = k * nr_pixels_;
+      for (int ii = 0; ii < int(nr_pixels_); ++ii) {
+        basis_[offset_dst + ii] = basis_[offset_src + ii] * l[ii];
+      }
+    }
+    ++k;
+    size_t offset_src = (k - i - 1) * nr_pixels_;
+    size_t offset_dst = k * nr_pixels_;
+    for (int ii = 0; ii < int(nr_pixels_); ++ii) {
+      basis_[offset_dst + ii] = basis_[offset_src + ii] * m[ii];
+    }
+  }
+}
+
+void LagrangePolynomial::Evaluate(const double* coeffs, int stride,
+                                  double* output) {
+  for (int i = 0; i < int(nr_pixels_); ++i) {
+    output[i] = 0.0;
+    for (int j = 0; j < int(nr_coeffs_); ++j) {
+      output[i] += basis_[j * nr_pixels_ + i] * coeffs[j * stride];
+    }
+  }
+}
+
+size_t LagrangePolynomial::ComputeOrder(size_t nr_coeffs) {
+  // Solution to the quadratic expression (order + 1)(order + 2) / 2 =
+  // nr_coeffs, for the positive square root of the discriminant
+  return (-3 + std::sqrt(1 + 8 * nr_coeffs)) / 2;
+}
+
+size_t LagrangePolynomial::ComputeNrCoeffs(size_t order) {
+  return (order + 1) * (order + 2) / 2;
+}
+
 H5ParmATerm::H5ParmATerm(const std::vector<std::string>& station_names_ms,
                          const aocommon::CoordinateSystem& coordinate_system)
     : station_names_ms_(station_names_ms),
@@ -21,8 +67,14 @@ H5ParmATerm::H5ParmATerm(const std::vector<std::string>& station_names_ms,
       last_aterm_update_(-1),
       last_ampl_index_(std::numeric_limits<hsize_t>::max()),
       last_phase_index_(std::numeric_limits<hsize_t>::max()),
-      amplitude_cache_(station_names_ms_.size() * coordinate_system_.width *
-                       coordinate_system_.height),
+      amplitude1_cache_(station_names_ms_.size() * coordinate_system_.width *
+                        coordinate_system_.height),
+      amplitude2_cache_(station_names_ms_.size() * coordinate_system_.width *
+                        coordinate_system_.height),
+      slowphase1_cache_(station_names_ms_.size() * coordinate_system_.width *
+                        coordinate_system_.height),
+      slowphase2_cache_(station_names_ms_.size() * coordinate_system_.width *
+                        coordinate_system_.height),
       phase_cache_(station_names_ms_.size() * coordinate_system_.width *
                    coordinate_system_.height) {}
 
@@ -33,97 +85,221 @@ void H5ParmATerm::Open(const std::vector<std::string>& filenames) {
   for (auto const& filename : filenames) {
     H5Parm h5parmfile(filename);
     // Fill solution tables
-    amplitude_soltab_.push_back(h5parmfile.GetSolTab("amplitude_coefficients"));
+    amplitude1_soltab_.push_back(
+        h5parmfile.GetSolTab("amplitude1_coefficients"));
+    amplitude2_soltab_.push_back(
+        h5parmfile.GetSolTab("amplitude2_coefficients"));
+    slowphase1_soltab_.push_back(
+        h5parmfile.GetSolTab("slowphase1_coefficients"));
+    slowphase2_soltab_.push_back(
+        h5parmfile.GetSolTab("slowphase2_coefficients"));
     phase_soltab_.push_back(h5parmfile.GetSolTab("phase_coefficients"));
+  }
 
-    ampl_polynomial_ = std::make_unique<LagrangePolynomial>(
-        amplitude_soltab_.back().GetAxis("dir").size);
-    phase_polynomial_ = std::make_unique<LagrangePolynomial>(
-        phase_soltab_.back().GetAxis("dir").size);
+  std::vector<double> l(coordinate_system_.height * coordinate_system_.width);
+  std::vector<double> m(coordinate_system_.height * coordinate_system_.width);
 
-    // Check that antenna names in MS and h5parm match exactly
-    std::vector<std::string> station_names_ampl =
-        amplitude_soltab_.back().GetStringAxis("ant");
-    std::vector<std::string> station_names_phase =
-        phase_soltab_.back().GetStringAxis("ant");
+  for (size_t y = 0; y < coordinate_system_.height; ++y) {
+    for (size_t x = 0; x < coordinate_system_.width; ++x) {
+      aocommon::ImageCoordinates::XYToLM(
+          x, y, coordinate_system_.dl, coordinate_system_.dm,
+          coordinate_system_.width, coordinate_system_.height,
+          l[y * coordinate_system_.width + x],
+          m[y * coordinate_system_.width + x]);
 
-    if (station_names_phase.size() != station_names_ampl.size()) {
-      throw std::runtime_error(
-          "Number of stations in amplitude soltab not equal to number of "
-          "stations in phase soltab.");
+      l[y * coordinate_system_.width + x] += coordinate_system_.l_shift;
+      m[y * coordinate_system_.width + x] += coordinate_system_.m_shift;
     }
+  }
 
-    if (station_names_ms_.size() != station_names_ampl.size()) {
-      throw std::runtime_error(
-          "Number of stations in MS not equal to number of stations in h5parm "
-          "amplitude soltab.");
-    }
+  amplitude1_polynomial_ =
+      std::unique_ptr<LagrangePolynomial>(new LagrangePolynomial(
+          amplitude1_soltab_.back().GetAxis("dir").size, l, m));
+  amplitude2_polynomial_ =
+      std::unique_ptr<LagrangePolynomial>(new LagrangePolynomial(
+          amplitude2_soltab_.back().GetAxis("dir").size, l, m));
+  slowphase1_polynomial_ =
+      std::unique_ptr<LagrangePolynomial>(new LagrangePolynomial(
+          slowphase1_soltab_.back().GetAxis("dir").size, l, m));
+  slowphase2_polynomial_ =
+      std::unique_ptr<LagrangePolynomial>(new LagrangePolynomial(
+          slowphase2_soltab_.back().GetAxis("dir").size, l, m));
+  phase_polynomial_ = std::unique_ptr<LagrangePolynomial>(
+      new LagrangePolynomial(phase_soltab_.back().GetAxis("dir").size, l, m));
 
-    for (size_t i = 0; i < station_names_ms_.size(); ++i) {
-      if (station_names_ms_[i] != station_names_ampl[i]) {
-        throw std::runtime_error(
-            "At index " + std::to_string(i) + ": station name " +
-            station_names_ms_[i] +
-            " provided by ms does not match station name " +
-            station_names_ampl[i] + " provided by amplitude soltab");
-      }
+  // Check that antenna names in h5parm match exactly
+  std::vector<std::string> station_names_ampl =
+      amplitude1_soltab_.back().GetStringAxis("ant");
+  std::vector<std::string> station_names_phase =
+      phase_soltab_.back().GetStringAxis("ant");
 
-      if (station_names_ms_[i] != station_names_phase[i]) {
-        throw std::runtime_error(
-            "At index " + std::to_string(i) + ": station name " +
-            station_names_ms_[i] +
-            " provided by ms does not match station name " +
-            station_names_phase[i] + " provided by phase soltab");
-      }
-    }
+  if (station_names_phase != station_names_ampl) {
+    throw std::runtime_error(
+        "Stations in amplitude soltab are not equal to the stations in phase "
+        "soltab.");
+  }
+
+  for (size_t i = 0; i < station_names_ms_.size(); ++i) {
+    ms_to_soltab_station_mapping_.push_back(
+        amplitude1_soltab_.back().GetAntIndex(station_names_ms_[i]));
   }
 }
 
 bool H5ParmATerm::Calculate(std::complex<float>* buffer, double time,
-                            [[maybe_unused]] double frequency,
-                            [[maybe_unused]] size_t field_id,
-                            [[maybe_unused]] const double* uvw_in_m) {
+                            double frequency, size_t, const double*) {
   const bool outdated = std::fabs(time - last_aterm_update_) > update_interval_;
   if (!outdated) return false;
+
   last_aterm_update_ = time;
 
-  const hsize_t time_index_amplitude = amplitude_soltab_[0].GetTimeIndex(time);
-  const hsize_t time_index_phase = phase_soltab_[0].GetTimeIndex(time);
-  const bool recalculate_amplitude = (time_index_amplitude != last_ampl_index_);
-  const bool recalculate_phase = (time_index_phase != last_phase_index_);
+  hsize_t time_index_amplitude = amplitude1_soltab_[0].GetTimeIndex(time);
+  hsize_t time_index_phase = phase_soltab_[0].GetTimeIndex(time);
+  const bool recalculate_diagonal = (time_index_amplitude != last_ampl_index_);
+  const bool recalculate_fastphase = (time_index_phase != last_phase_index_);
 
-  // Initialize placeholders for the y coefficient expansions only once for
-  // efficiency reasons
-  std::vector<float> scratch_amplitude_coeffs(ampl_polynomial_->GetOrder() + 1);
-  std::vector<float> scratch_phase_coeffs(phase_polynomial_->GetOrder() + 1);
+  if (!recalculate_diagonal && !recalculate_fastphase) return false;
 
-  // Outer loop may be over the y coordinates when implementing multi-threading
+  int amplitude_ant_stride = 0;
+  int amplitude_time_stride = 0;
+  int amplitude_freq_stride_out = 0;
+  int amplitude_pol_stride = 0;
+  int amplitude_dir_stride = 0;
+  int phase_ant_stride = 0;
+  int phase_time_stride = 0;
+  int phase_freq_stride_out = 0;
+  int phase_pol_stride = 0;
+  int phase_dir_stride = 0;
+
+  if (recalculate_diagonal) {
+    int ant_count = amplitude1_soltab_.back().GetAxis("ant").size;
+    int dir_count = amplitude1_soltab_.back().GetAxis("dir").size;
+    std::tie(amplitude_ant_stride, amplitude_time_stride,
+             amplitude_freq_stride_out, amplitude_pol_stride,
+             amplitude_dir_stride) =
+        amplitude1_soltab_.back().GetSubArray(
+            "val", 0, ant_count, 1,  // ant_offset, ant_count, ant_stride,
+            time_index_amplitude, 1,
+            1,                // time_offset, time_count, time_stride,
+            0, 1, 1,          // freq_offset, freq_count, freq_stride,
+            0, 1, 1,          // pol_offset, pol_count, pol_stride
+            0, dir_count, 1,  // dir_offset, dir_count, dir_stride
+            amplitude1_coefficients_);
+    std::tie(amplitude_ant_stride, amplitude_time_stride,
+             amplitude_freq_stride_out, amplitude_pol_stride,
+             amplitude_dir_stride) =
+        amplitude2_soltab_.back().GetSubArray(
+            "val", 0, ant_count, 1,  // ant_offset, ant_count, ant_stride,
+            time_index_amplitude, 1,
+            1,                // time_offset, time_count, time_stride,
+            0, 1, 1,          // freq_offset, freq_count, freq_stride,
+            0, 1, 1,          // pol_offset, pol_count, pol_stride
+            0, dir_count, 1,  // dir_offset, dir_count, dir_stride
+            amplitude2_coefficients_);
+    std::tie(amplitude_ant_stride, amplitude_time_stride,
+             amplitude_freq_stride_out, amplitude_pol_stride,
+             amplitude_dir_stride) =
+        slowphase1_soltab_.back().GetSubArray(
+            "val", 0, ant_count, 1,  // ant_offset, ant_count, ant_stride,
+            time_index_amplitude, 1,
+            1,                // time_offset, time_count, time_stride,
+            0, 1, 1,          // freq_offset, freq_count, freq_stride,
+            0, 1, 1,          // pol_offset, pol_count, pol_stride
+            0, dir_count, 1,  // dir_offset, dir_count, dir_stride
+            slowphase1_coefficients_);
+    std::tie(amplitude_ant_stride, amplitude_time_stride,
+             amplitude_freq_stride_out, amplitude_pol_stride,
+             amplitude_dir_stride) =
+        slowphase2_soltab_.back().GetSubArray(
+            "val", 0, ant_count, 1,  // ant_offset, ant_count, ant_stride,
+            time_index_amplitude, 1,
+            1,                // time_offset, time_count, time_stride,
+            0, 1, 1,          // freq_offset, freq_count, freq_stride,
+            0, 1, 1,          // pol_offset, pol_count, pol_stride
+            0, dir_count, 1,  // dir_offset, dir_count, dir_stride
+            slowphase2_coefficients_);
+  }
+  if (recalculate_fastphase) {
+    int ant_count = phase_soltab_.back().GetAxis("ant").size;
+    int dir_count = phase_soltab_.back().GetAxis("dir").size;
+    std::tie(phase_ant_stride, phase_time_stride, phase_freq_stride_out,
+             phase_pol_stride, phase_dir_stride) =
+        phase_soltab_.back().GetSubArray(
+            "val", 0, ant_count, 1,  // ant_offset, ant_count, ant_stride,
+            time_index_phase, 1, 1,  // time_offset, time_count, time_stride,
+            0, 1, 1,                 // freq_offset, freq_count, freq_stride,
+            0, 1, 1,                 // pol_offset, pol_count, pol_stride
+            0, dir_count, 1,         // dir_offset, dir_count, dir_stride
+            phase_coefficients_);
+  }
+
+  // #pragma omp parallel for
   for (size_t i = 0; i < station_names_ms_.size(); ++i) {
-    const std::string& name = station_names_ms_[i];
-    const size_t station_offset =
-        i * coordinate_system_.height * coordinate_system_.width;
+    int ant_index_in_soltab = ms_to_soltab_station_mapping_[i];
+    if (recalculate_diagonal) {
+      amplitude1_polynomial_->Evaluate(
+          &amplitude1_coefficients_[ant_index_in_soltab * amplitude_ant_stride],
+          amplitude_dir_stride,
+          &amplitude1_cache_[i * coordinate_system_.height *
+                             coordinate_system_.width]);
+      amplitude2_polynomial_->Evaluate(
+          &amplitude2_coefficients_[ant_index_in_soltab * amplitude_ant_stride],
+          amplitude_dir_stride,
+          &amplitude2_cache_[i * coordinate_system_.height *
+                             coordinate_system_.width]);
+      slowphase1_polynomial_->Evaluate(
+          &slowphase1_coefficients_[ant_index_in_soltab * amplitude_ant_stride],
+          amplitude_dir_stride,
+          &slowphase1_cache_[i * coordinate_system_.height *
+                             coordinate_system_.width]);
+      slowphase2_polynomial_->Evaluate(
+          &slowphase2_coefficients_[ant_index_in_soltab * amplitude_ant_stride],
+          amplitude_dir_stride,
+          &slowphase2_cache_[i * coordinate_system_.height *
+                             coordinate_system_.width]);
+    }
+    if (recalculate_fastphase) {
+      phase_polynomial_->Evaluate(
+          &phase_coefficients_[ant_index_in_soltab * phase_ant_stride],
+          phase_dir_stride,
+          &phase_cache_[i * coordinate_system_.height *
+                        coordinate_system_.width]);
+    }
+
     for (size_t y = 0; y < coordinate_system_.height; ++y) {
       for (size_t x = 0; x < coordinate_system_.width; ++x) {
-        double l, m;
-        aocommon::ImageCoordinates::XYToLM(
-            x, y, coordinate_system_.dl, coordinate_system_.dm,
-            coordinate_system_.width, coordinate_system_.height, l, m);
-
-        l += coordinate_system_.l_shift;
-        m += coordinate_system_.m_shift;
-
-        const size_t offset = station_offset + y * coordinate_system_.width + x;
-        const std::complex<float> output =
-            ExpandComplexExp(name, time_index_amplitude, time_index_phase, l, m,
-                             recalculate_amplitude, recalculate_phase, offset,
-                             scratch_amplitude_coeffs, scratch_phase_coeffs);
-
         // Store output on "diagonal" of Jones matrix
-        buffer[0] = output;
-        buffer[1] = 0.0;
-        buffer[2] = 0.0;
-        buffer[3] = output;
-        buffer += 4;
+        buffer[i * coordinate_system_.height * coordinate_system_.width * 4 +
+               y * coordinate_system_.width * 4 + x * 4] =
+            std::complex<float>(
+                amplitude1_cache_[i * coordinate_system_.height *
+                                      coordinate_system_.width +
+                                  y * coordinate_system_.width + x] *
+                std::exp(std::complex<double>(
+                    0.0,
+                    phase_cache_[i * coordinate_system_.height *
+                                     coordinate_system_.width +
+                                 y * coordinate_system_.width + x] +
+                        slowphase1_cache_[i * coordinate_system_.height *
+                                              coordinate_system_.width +
+                                          y * coordinate_system_.width + x])));
+        buffer[i * coordinate_system_.height * coordinate_system_.width * 4 +
+               y * coordinate_system_.width * 4 + x * 4 + 1] = 0.0;
+        buffer[i * coordinate_system_.height * coordinate_system_.width * 4 +
+               y * coordinate_system_.width * 4 + x * 4 + 2] = 0.0;
+        buffer[i * coordinate_system_.height * coordinate_system_.width * 4 +
+               y * coordinate_system_.width * 4 + x * 4 + 3] =
+            std::complex<float>(
+                amplitude2_cache_[i * coordinate_system_.height *
+                                      coordinate_system_.width +
+                                  y * coordinate_system_.width + x] *
+                std::exp(std::complex<double>(
+                    0.0,
+                    phase_cache_[i * coordinate_system_.height *
+                                     coordinate_system_.width +
+                                 y * coordinate_system_.width + x] +
+                        slowphase2_cache_[i * coordinate_system_.height *
+                                              coordinate_system_.width +
+                                          y * coordinate_system_.width + x])));
       }
     }
   }
@@ -133,43 +309,5 @@ bool H5ParmATerm::Calculate(std::complex<float>* buffer, double time,
   return true;
 }
 
-void H5ParmATerm::ReadCoeffs(SolTab& soltab, const std::string& station_name,
-                             std::vector<float>& coeffs, hsize_t time_index) {
-  const size_t n_times = 1;
-  const size_t timestep = 1;
-
-  // Not yet relevant
-  const size_t freq_start = 0, n_freq = 1, freq_step = 1;
-  const size_t pol = 0;
-
-  for (size_t idx = 0; idx < coeffs.size(); ++idx) {
-    coeffs[idx] = soltab.GetValues(station_name, time_index, n_times, timestep,
-                                   freq_start, n_freq, freq_step, pol, idx)[0];
-  }
-}
-
-std::complex<float> H5ParmATerm::ExpandComplexExp(
-    const std::string& station_name, hsize_t ampl_tindex, hsize_t phase_tindex,
-    double l, double m, bool recalculate_ampl, bool recalculate_phase,
-    size_t offset, std::vector<float>& scratch_amplitude_coeffs,
-    std::vector<float>& scratch_phase_coeffs) {
-  if (recalculate_ampl) {
-    std::vector<float> ampl_coeffs(ampl_polynomial_->GetNrCoeffs());
-    ReadCoeffs(amplitude_soltab_[0], station_name, ampl_coeffs, ampl_tindex);
-    amplitude_cache_[offset] =
-        ampl_polynomial_->Evaluate(l, m, ampl_coeffs, scratch_amplitude_coeffs);
-  }
-
-  if (recalculate_phase) {
-    std::vector<float> phase_coeffs(phase_polynomial_->GetNrCoeffs());
-    ReadCoeffs(phase_soltab_[0], station_name, phase_coeffs, phase_tindex);
-    phase_cache_[offset] =
-        phase_polynomial_->Evaluate(l, m, phase_coeffs, scratch_phase_coeffs);
-  }
-  // Compute complex exponential as Ampl * e^(i*Phase)
-  return std::complex<float>{
-      amplitude_cache_[offset] *
-      std::exp(std::complex<float>(0, phase_cache_[offset]))};
-}
 }  // namespace aterms
 }  // namespace everybeam

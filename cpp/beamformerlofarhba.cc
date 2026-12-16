@@ -6,56 +6,56 @@
 
 namespace everybeam {
 
-std::shared_ptr<Antenna> BeamFormerLofarHBA::Clone() const {
-  auto beamformer_clone = std::make_shared<BeamFormerLofarHBA>(
-      coordinate_system_, phase_reference_position_);
-
-  // NOTE: this is an incomplete clone, only creating a deep-copy of the
-  // element. In fact, it also hides an upcast from an ElementHamaker into
-  // an Element object.
-  // The sole and single purpose of Clone() is to be used in
-  // Station::SetAntenna!
-  Element element_copy = *element_;
-  beamformer_clone->SetElement(std::make_shared<Element>(element_copy));
-  return beamformer_clone;
-}
-
-aocommon::MC2x2Diag BeamFormerLofarHBA::LocalArrayFactor(
-    real_t time, real_t freq, const vector3r_t& direction,
-    const Options& options) const {
+void BeamFormerLofarHBA::LocalArrayFactor(aocommon::MC2x2Diag* result,
+                                          double time,
+                                          const std::span<const double>& freqs,
+                                          const vector3r_t& direction,
+                                          const Options& options) const {
   // Compute the array factor of the field
-  aocommon::MC2x2Diag array_factor_field = FieldArrayFactor(
-      time, freq, direction, options, tile_positions_, tile_enabled_);
+
+  FieldArrayFactor(result, time, freqs, direction, options, tile_positions_,
+                   tile_enabled_);
 
   // Compute the array factor of a tile
-  const std::complex<double> array_factor_tile =
-      TileArrayFactor(time, freq, direction, options);
+  std::vector<std::complex<double>> array_factor_tile(freqs.size());
+  TileArrayFactor(array_factor_tile.data(), time, freqs, direction, options);
 
-  return array_factor_field * array_factor_tile;
+  for (size_t f = 0; f < freqs.size(); ++f) {
+    result[f] = result[f] * array_factor_tile[f];
+  }
 }
 
-std::complex<double> BeamFormerLofarHBA::TileArrayFactor(
-    [[maybe_unused]] real_t time, real_t freq, const vector3r_t& direction,
-    const Options& options) const {
+void BeamFormerLofarHBA::TileArrayFactor(std::complex<double>* result,
+                                         [[maybe_unused]] double time,
+                                         const std::span<const double>& freqs,
+                                         const vector3r_t& direction,
+                                         const Options& options) const {
   // Weighted subtraction of the directions, with weights given by corresponding
   // freqs. Purpose is to correctly handle the case in which options.freq0 !=
   // freq
-  vector3r_t delta_direction = options.freq0 * options.tile0 - freq * direction;
-
+  std::vector<vector3r_t> delta_directions(freqs.size());
+  for (size_t f = 0; f < freqs.size(); ++f) {
+    vector3r_t delta_direction =
+        options.reference_freqs[f] * options.tile0 - freqs[f] * direction;
+    delta_directions[f] = delta_direction;
+  }
   // Get geometric response for the difference vector stored in "pointing"
   const aocommon::UVector<std::complex<double>> geometric_response =
-      BeamFormer::ComputeGeometricResponse(element_positions_, delta_direction);
+      BeamFormer::ComputeGeometricResponse(element_positions_,
+                                           delta_directions);
 
+  const size_t kNElements = element_positions_.size();
   // Initialize and fill result
-  std::complex<double> result = 0;
-  for (const auto& gr : geometric_response) {
-    result += gr;
+  std::fill_n(result, freqs.size(), 0.0);
+  for (size_t f = 0; f < freqs.size(); ++f) {
+    for (size_t e = 0; e < kNElements; ++e) {
+      result[f] += geometric_response[e * freqs.size() + f];
+    }
+
+    // Normalize the result by the number of tiles
+    const double weight = kNElements;
+
+    result[f] /= weight;
   }
-
-  // Normalize the result by the number of tiles
-  const double weight = element_positions_.size();
-  result /= weight;
-
-  return result;
 }
 }  // namespace everybeam

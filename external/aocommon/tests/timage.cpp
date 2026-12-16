@@ -13,8 +13,7 @@ using aocommon::ImageBase;
 BOOST_AUTO_TEST_SUITE(image)
 
 struct ImageFixture {
-  ImageFixture()
-      : image(3, 2, {6.0, 5.0, 4.0, 3.0, 2.0, 1.0}), image_ref(image) {}
+  ImageFixture() : image(3, 2, {6.0, 5.0, 4.0, 3.0, 2.0, 1.0}), image_ref(image) {}
 
   Image image;
   const Image image_ref;
@@ -50,9 +49,36 @@ BOOST_AUTO_TEST_CASE(inequality) {
   BOOST_CHECK(Image(1, 2, 2.0) != Image(1, 2, 3.0));
 }
 
-BOOST_AUTO_TEST_CASE(median_empty) {
-  BOOST_CHECK_EQUAL(Image::Median(nullptr, 0), 0.0f);
+BOOST_AUTO_TEST_CASE(index_operator) {
+  Image image(7, 3, 0.0f);
+  for (size_t i = 0; i != 21; ++i) BOOST_CHECK_EQUAL(image[i], 0.0f);
+  for (size_t i = 0; i != 21; ++i) image[i] = i + 1.5f;
+  for (size_t i = 0; i != 21; ++i) BOOST_CHECK_EQUAL(image[i], i + 1.5f);
 }
+
+BOOST_AUTO_TEST_CASE(value) {
+  Image image(7, 3, 13.37f);
+  for (size_t x = 0; x != image.Width(); ++x) {
+    for (size_t y = 0; y != image.Height(); ++y) {
+      BOOST_CHECK_EQUAL(image.Value(x, y), 13.37f);
+    }
+  }
+  for (size_t x = 0; x != image.Width(); ++x) {
+    for (size_t y = 0; y != image.Height(); ++y) {
+      image.Value(x, y) = x * 11.0f + y * 42.0 - 8.0;
+    }
+  }
+  size_t index = 0;
+  for (size_t y = 0; y != image.Height(); ++y) {
+    for (size_t x = 0; x != image.Width(); ++x) {
+      BOOST_CHECK_EQUAL(image.Value(x, y), x * 11.0f + y * 42.0 - 8.0);
+      BOOST_CHECK_EQUAL(image[index], x * 11.0f + y * 42.0 - 8.0);
+      ++index;
+    }
+  }
+}
+
+BOOST_AUTO_TEST_CASE(median_empty) { BOOST_CHECK_EQUAL(Image::Median(nullptr, 0), 0.0f); }
 
 BOOST_AUTO_TEST_CASE(median_single) {
   aocommon::UVector<float> arr(1, 1.0);
@@ -66,29 +92,25 @@ BOOST_AUTO_TEST_CASE(median_single) {
 BOOST_AUTO_TEST_CASE(median_two_elements) {
   {
     aocommon::UVector<float> arr(2, 1.0);
-    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 1.0,
-                               1e-5);
+    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 1.0, 1e-5);
   }
 
   {
     aocommon::UVector<float> arr(2, 0.0);
     arr[1] = 2.0;
-    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 1.0,
-                               1e-5);
+    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 1.0, 1e-5);
   }
 
   {
     aocommon::UVector<float> arr(2, 1.0);
     arr[1] = -1.0;
-    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 0.0,
-                               1e-5);
+    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 0.0, 1e-5);
   }
 
   {
     aocommon::UVector<float> arr(2, 13.0);
     arr[1] = std::numeric_limits<float>::quiet_NaN();
-    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 13.0,
-                               1e-5);
+    BOOST_CHECK_CLOSE_FRACTION(Image::Median(arr.data(), arr.size()), 13.0, 1e-5);
   }
 }
 
@@ -120,14 +142,11 @@ BOOST_AUTO_TEST_CASE(median_double) {
 
 BOOST_AUTO_TEST_CASE(median_invalid) {
   aocommon::UVector<std::complex<float>> arr = {6.0, -3.0, 2.0};
-  BOOST_CHECK_THROW(
-      ImageBase<std::complex<float>>::Median(arr.data(), arr.size()),
-      std::runtime_error);
+  BOOST_CHECK_THROW(ImageBase<std::complex<float>>::Median(arr.data(), arr.size()),
+                    std::runtime_error);
 }
 
-BOOST_AUTO_TEST_CASE(mad_empty) {
-  BOOST_CHECK_EQUAL(Image::MAD(nullptr, 0), 0.0);
-}
+BOOST_AUTO_TEST_CASE(mad_empty) { BOOST_CHECK_EQUAL(Image::MAD(nullptr, 0), 0.0); }
 
 BOOST_AUTO_TEST_CASE(mad_single) {
   aocommon::UVector<float> arr(1, 1.0);
@@ -177,8 +196,23 @@ BOOST_AUTO_TEST_CASE(stddev_from_mad) {
   std::normal_distribution<float> dist(1.0f, 5.0f);
   aocommon::UVector<float> data(10000);
   for (size_t i = 0; i != data.size(); ++i) data[i] = dist(rnd);
-  BOOST_CHECK_CLOSE_FRACTION(Image::StdDevFromMAD(data.data(), data.size()),
-                             5.0f, 0.05);
+  BOOST_CHECK_CLOSE_FRACTION(Image::StdDevFromMAD(data.data(), data.size()), 5.0f, 0.05);
+}
+
+BOOST_AUTO_TEST_CASE(median_and_stddev_from_mad) {
+  Image image(3, 3, 1.0);
+  std::pair<float, float> result = image.MedianAndStdDevFromMAD();
+  BOOST_CHECK_CLOSE_FRACTION(result.first, 1.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(result.second, 0.0, 1e-5);
+
+  image = Image(3, 3, {0.0f, 1.0f, 2.0f, 10.0f, 11.0f, 12.0f, 20.0f, 21.0f, 22.0f});
+  result = image.MedianAndStdDevFromMAD();
+  BOOST_CHECK_CLOSE_FRACTION(result.first, 11.0, 1e-5);
+  constexpr double mad_to_stddev = 1.48260221850560;
+  // The median is 11. The absolute deviations from the median are therefore:
+  // 11, 10, 9, 1, 0, 1, 9, 10, 11. After sorting:
+  // 0, 1, 1, 9, 9, 10, 10, 11, 11 -> MAD is 9.
+  BOOST_CHECK_CLOSE_FRACTION(result.second, 9.0 * mad_to_stddev, 1e-5);
 }
 
 BOOST_AUTO_TEST_CASE(uninitialized_constructor) {
@@ -195,18 +229,15 @@ BOOST_AUTO_TEST_CASE(initializing_constructors) {
   const size_t kHeight = 20;
   Image image(kWidth, kHeight, 42.0);
   aocommon::UVector<float> ref(kWidth * kHeight, 42.0);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), ref.begin(),
-                                ref.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), ref.begin(), ref.end());
 
   // Copy constructor
   Image image1(image);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image1.begin(), image1.end(), image.begin(),
-                                image.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image1.begin(), image1.end(), image.begin(), image.end());
 
   // Move constructor
   Image image2(std::move(image1));
-  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), image.begin(),
-                                image.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), image.begin(), image.end());
   BOOST_CHECK(image1.Empty());
   BOOST_CHECK(image1.Data() == nullptr);
 
@@ -228,28 +259,23 @@ BOOST_AUTO_TEST_CASE(non_owning_constructors) {
   BOOST_CHECK_EQUAL(image1.Data(), data.data());
 
   std::vector<float> ref(kWidth * kHeight, 42.0);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image1.begin(), image1.end(), ref.begin(),
-                                ref.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image1.begin(), image1.end(), ref.begin(), ref.end());
 
   // Copy constructor from non-owning image
   Image image2(image1);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), image1.begin(),
-                                image1.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), image1.begin(), image1.end());
   // Image2 should have its own copy:
   BOOST_CHECK_NE(image2.Data(), data.data());
-  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), ref.begin(),
-                                ref.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image2.begin(), image2.end(), ref.begin(), ref.end());
 
   // Move constructor from non-owning image
   Image image3(std::move(image1));
-  BOOST_CHECK_EQUAL_COLLECTIONS(image3.begin(), image3.end(), ref.begin(),
-                                ref.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image3.begin(), image3.end(), ref.begin(), ref.end());
   BOOST_CHECK_EQUAL(image3.Data(), data.data());
   BOOST_CHECK(image1.Empty());
   BOOST_CHECK(image1.Data() == nullptr);
 
-  BOOST_CHECK_EQUAL_COLLECTIONS(image3.begin(), image3.end(), ref.begin(),
-                                ref.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image3.begin(), image3.end(), ref.begin(), ref.end());
 
   // reset
   image3.Reset();
@@ -263,6 +289,18 @@ BOOST_AUTO_TEST_CASE(initializer_list_constructor) {
   BOOST_REQUIRE_EQUAL(image.Height(), 4);
   for (size_t i = 0; i != 8; ++i) {
     BOOST_CHECK_CLOSE(image[i], i + 1.0f, 1e-6f);
+  }
+}
+
+BOOST_AUTO_TEST_CASE(shared_copy) {
+  Image image(2, 4, {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f});
+
+  Image shared_copy = image.SharedCopy();
+  BOOST_CHECK(shared_copy.Data() == image.Data());
+  BOOST_REQUIRE_EQUAL(shared_copy.Width(), 2);
+  BOOST_REQUIRE_EQUAL(shared_copy.Height(), 4);
+  for (size_t i = 0; i != 8; ++i) {
+    BOOST_CHECK_CLOSE(shared_copy[i], i + 1.0f, 1e-6f);
   }
 }
 
@@ -360,8 +398,7 @@ BOOST_AUTO_TEST_CASE(trim_and_untrim) {
   aocommon::UVector<float> row_values = {0., 1., 2., 3., 4.};
   aocommon::UVector<float> image_data;
   for (size_t i = 0; i != height; ++i) {
-    image_data.insert(image_data.begin() + i * width, row_values.begin(),
-                      row_values.end());
+    image_data.insert(image_data.begin() + i * width, row_values.begin(), row_values.end());
   }
 
   Image image(width, height);
@@ -374,15 +411,23 @@ BOOST_AUTO_TEST_CASE(trim_and_untrim) {
 
   Image trimmed_image = image.TrimBox(x1, y1, box_width, box_height);
   // Offsets are only correct if box_height == 1
-  BOOST_CHECK_EQUAL_COLLECTIONS(trimmed_image.begin(), trimmed_image.end(),
-                                row_values.begin() + x1,
+  BOOST_CHECK_EQUAL_COLLECTIONS(trimmed_image.begin(), trimmed_image.end(), row_values.begin() + x1,
                                 row_values.begin() + x1 + box_width);
 
   Image untrimmed_image = trimmed_image.Untrim(width, height);
   BOOST_CHECK_EQUAL(untrimmed_image.Size(), image.Size());
-  BOOST_CHECK_EQUAL(
-      std::accumulate(untrimmed_image.begin(), untrimmed_image.end(), 0.0f),
-      std::accumulate(trimmed_image.begin(), trimmed_image.end(), 0.0f));
+  BOOST_CHECK_EQUAL(std::accumulate(untrimmed_image.begin(), untrimmed_image.end(), 0.0f),
+                    std::accumulate(trimmed_image.begin(), trimmed_image.end(), 0.0f));
+}
+
+BOOST_AUTO_TEST_CASE(untrim_equal_size) {
+  const size_t kWidth = 64;
+  const size_t kHeight = 64;
+  const Image image = CreateTestImage(kWidth, kHeight);
+  const Image trimmed = image.Untrim(kWidth, kHeight);
+  BOOST_REQUIRE_EQUAL(trimmed.Width(), kWidth);
+  BOOST_REQUIRE_EQUAL(trimmed.Height(), kHeight);
+  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), trimmed.begin(), trimmed.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_equal_size) {
@@ -392,8 +437,7 @@ BOOST_AUTO_TEST_CASE(resize_equal_size) {
   const Image resized = image.Resize(kWidth, kHeight);
   BOOST_REQUIRE_EQUAL(resized.Width(), kWidth);
   BOOST_REQUIRE_EQUAL(resized.Height(), kHeight);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), resized.begin(),
-                                resized.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), resized.begin(), resized.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_odd_less_width_more_height) {
@@ -413,8 +457,8 @@ BOOST_AUTO_TEST_CASE(resize_odd_less_width_more_height) {
       0,   0,   0,    // first added row at the bottom
       0,   0,   0     // second added row at the bottom
   };
-  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(),
-                                resized.begin(), resized.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(), resized.begin(),
+                                resized.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_odd_more_width_less_height) {
@@ -429,8 +473,8 @@ BOOST_AUTO_TEST_CASE(resize_odd_more_width_less_height) {
       0, 201, 202, 203, 204, 0, 0,  // existing row 1 with padding
       0, 301, 302, 303, 304, 0, 0   // existing row 2 with padding
   };
-  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(),
-                                resized.begin(), resized.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(), resized.begin(),
+                                resized.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_even_enlarge_with_fill) {
@@ -448,8 +492,8 @@ BOOST_AUTO_TEST_CASE(resize_even_enlarge_with_fill) {
       42, 42, 42,  42,  42, 42,  // first added bottom row
       42, 42, 42,  42,  42, 42,  // second added bottom row
   };
-  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(),
-                                resized.begin(), resized.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(), resized.begin(),
+                                resized.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_even_reduce) {
@@ -465,8 +509,8 @@ BOOST_AUTO_TEST_CASE(resize_even_reduce) {
       603, 604, 605, 606, 607, 608,  // Remainder of sixth row.
       703, 704, 705, 706, 707, 708,  // Remainder of seventh row.
   };
-  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(),
-                                resized.begin(), resized.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(kExpectedData.begin(), kExpectedData.end(), resized.begin(),
+                                resized.end());
 }
 
 BOOST_AUTO_TEST_CASE(resize_to_nothing) {
@@ -500,10 +544,9 @@ BOOST_AUTO_TEST_CASE(pad) {
   const Image reference = Image(
       kWidth + kLeft + kRight, kHeight + kTop + kBottom,
       {
-          0.0, 0.0,   0.0,   0.0, 0.0, 0.0, 0.0, 0.0,   0.0,   0.0, 0.0, 0.0,
-          0.0, 101.0, 102.0, 0.0, 0.0, 0.0, 0.0, 201.0, 202.0, 0.0, 0.0, 0.0,
-          0.0, 0.0,   0.0,   0.0, 0.0, 0.0, 0.0, 0.0,   0.0,   0.0, 0.0, 0.0,
-          0.0, 0.0,   0.0,   0.0, 0.0, 0.0, 0.0, 0.0,   0.0,   0.0, 0.0, 0.0,
+          0.0, 0.0, 0.0, 0.0,   0.0,   0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 101.0, 102.0, 0.0,
+          0.0, 0.0, 0.0, 201.0, 202.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,   0.0,   0.0,
+          0.0, 0.0, 0.0, 0.0,   0.0,   0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,   0.0,   0.0,
       });
   BOOST_REQUIRE_EQUAL(padded.Width(), reference.Width());
   BOOST_REQUIRE_EQUAL(padded.Height(), reference.Height());
@@ -536,16 +579,14 @@ BOOST_AUTO_TEST_CASE(serialization) {
 }
 
 BOOST_AUTO_TEST_CASE(add_sub_image) {
-  Image image(4, 5, {10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f,
-                     17.0f, 18.0f, 19.0f, 20.0f, 21.0f, 22.0f, 23.0f,
-                     24.0f, 25.0f, 26.0f, 27.0f, 28.0f, 29.0f});
+  Image image(4, 5, {10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f, 17.0f, 18.0f, 19.0f,
+                     20.0f, 21.0f, 22.0f, 23.0f, 24.0f, 25.0f, 26.0f, 27.0f, 28.0f, 29.0f});
   const Image sub_image(2, 2, {100.0f, 200.0f, 300.0f, 400.0f});
-  image.AddSubImage(image.Data(), 1, 1, image.Width(), sub_image.Data(),
-                    sub_image.Width(), sub_image.Height());
+  image.AddSubImage(image.Data(), 1, 1, image.Width(), sub_image.Data(), sub_image.Width(),
+                    sub_image.Height());
   const Image reference(4, 5,
-                        {10.0f, 11.0f, 12.0f,  13.0f,  14.0f, 115.0f, 216.0f,
-                         17.0f, 18.0f, 319.0f, 420.0f, 21.0f, 22.0f,  23.0f,
-                         24.0f, 25.0f, 26.0f,  27.0f,  28.0f, 29.0f});
+                        {10.0f,  11.0f, 12.0f, 13.0f, 14.0f, 115.0f, 216.0f, 17.0f, 18.0f, 319.0f,
+                         420.0f, 21.0f, 22.0f, 23.0f, 24.0f, 25.0f,  26.0f,  27.0f, 28.0f, 29.0f});
   BOOST_REQUIRE_EQUAL(image.Size(), reference.Size());
   for (size_t i = 0; i != image.Size(); ++i) {
     BOOST_CHECK_CLOSE(image[i], reference[i], 1e-6);
@@ -557,16 +598,16 @@ BOOST_AUTO_TEST_CASE(remove_nans) {
 
   Image test_image = reference_a;
   test_image.RemoveNans();
-  BOOST_CHECK_EQUAL_COLLECTIONS(reference_a.begin(), reference_a.end(),
-                                test_image.begin(), test_image.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(reference_a.begin(), reference_a.end(), test_image.begin(),
+                                test_image.end());
 
   test_image[0] = std::numeric_limits<float>::infinity();
   test_image[3] = std::numeric_limits<float>::quiet_NaN();
   test_image[5] = -std::numeric_limits<float>::infinity();
   test_image.RemoveNans();
   const Image reference_b(2, 3, {0.0f, 2.0f, 3.0f, 0.0f, 5.0f, 0.0f});
-  BOOST_CHECK_EQUAL_COLLECTIONS(reference_b.begin(), reference_b.end(),
-                                test_image.begin(), test_image.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(reference_b.begin(), reference_b.end(), test_image.begin(),
+                                test_image.end());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

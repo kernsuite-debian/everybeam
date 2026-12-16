@@ -11,4 +11,6 @@
 set -e
 
 # Download the h5 coefficient files in case they're not present (-nc option) in the coeffs/lobes directory
-wget -q -r -nc -nH --no-parent --cut-dirs=4 --accept-regex=LOBES_.*\.h5 -e robots=off https://support.astron.nl/software/lobes/
+echo "Start downloading LOBES coefficients (~12.5 GB)"
+wget --progress=dot:giga -r -nc -nH -nd --no-parent -A 'LOBES_*.h5' https://support.astron.nl/software/lobes/
+echo "Finished downloading LOBES coefficients"

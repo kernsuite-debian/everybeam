@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "skamid.h"
+
+#include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
+
 #include "../pointresponse/skamidpoint.h"
 #include "../griddedresponse/skamidgrid.h"
 #include "../skamidbeam/skamidresponse.h"
@@ -15,8 +18,7 @@ namespace everybeam {
 namespace telescope {
 
 SkaMid::SkaMid(const casacore::MeasurementSet& ms, const Options& options)
-    : Telescope(ms, options),
-      element_response_model_(options.element_response_model) {
+    : Telescope(ms.antenna().nrow(), options) {
   casacore::MSField field_table = ms.field();
   casacore::ArrayColumn<double> pointing_dir_col(
       field_table, casacore::MSField::columnName(casacore::MSField::DELAY_DIR));
@@ -28,7 +30,8 @@ SkaMid::SkaMid(const casacore::MeasurementSet& ms, const Options& options)
     field_pointing_.emplace_back(pdir_ra, pdir_dec);
   }
 
-  if (element_response_model_ == ElementResponseModel::kSkaMidAnalytical) {
+  if (options.element_response_model ==
+      ElementResponseModel::kSkaMidAnalytical) {
     SetIsTimeRelevant(false);
   } else {
     SetIsTimeRelevant(true);
@@ -37,14 +40,13 @@ SkaMid::SkaMid(const casacore::MeasurementSet& ms, const Options& options)
 
 std::unique_ptr<griddedresponse::GriddedResponse> SkaMid::GetGriddedResponse(
     const aocommon::CoordinateSystem& coordinate_system) const {
-  return std::make_unique<griddedresponse::SkaMidGrid>(this, coordinate_system,
-                                                       element_response_model_);
+  return std::make_unique<griddedresponse::SkaMidGrid>(*this,
+                                                       coordinate_system);
 }
 
 std::unique_ptr<pointresponse::PointResponse> SkaMid::GetPointResponse(
     double time) const {
-  return std::make_unique<pointresponse::SkaMidPoint>(this, time,
-                                                      element_response_model_);
+  return std::make_unique<pointresponse::SkaMidPoint>(*this);
 }
 
 double SkaMid::GetDiameter() const { return kDiameter; }

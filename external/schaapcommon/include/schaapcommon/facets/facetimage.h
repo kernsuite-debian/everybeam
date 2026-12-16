@@ -51,8 +51,8 @@ class FacetImage {
   size_t Width() const { return box_.Width(); }
   size_t Height() const { return box_.Height(); }
 
-  size_t FullImageWidth() const { return image_width_; }
-  size_t FullImageHeight() const { return image_height_; }
+  size_t FullImageWidth() const { return full_image_width_; }
+  size_t FullImageHeight() const { return full_image_height_; }
 
   /**
    * @return The number of pixels that this facet is displaced in X direction,
@@ -66,9 +66,7 @@ class FacetImage {
    */
   int OffsetY() const { return box_.Min().y; }
 
-  const float* Data(size_t spectral_term) const {
-    return data_[spectral_term].data();
-  }
+  const float* Data(size_t spectral_term) const { return data_[spectral_term].data(); }
 
   float* Data(size_t spectral_term) { return data_[spectral_term].data(); }
 
@@ -132,8 +130,7 @@ class FacetImage {
    * modifications (e.g. feathering).
    * @param Spectral index term.
    */
-  void AddWithMask(float* image, float* weight, const aocommon::Image& mask,
-                   size_t term) const;
+  void AddWithMask(float* image, float* weight, const aocommon::Image& mask, size_t term) const;
 
   /**
    * @brief Multiply the image values enclosed by the facet with scalar valued
@@ -145,8 +142,7 @@ class FacetImage {
    *        to the constructor.
    * @param factor Scalar used for multiplying the image data inside the facet.
    */
-  void MultiplyImageInsideFacet(std::vector<float*>& images,
-                                float factor) const;
+  void MultiplyImageInsideFacet(std::vector<float*>& images, float factor) const;
 
  private:
   /**
@@ -162,9 +158,9 @@ class FacetImage {
    */
   std::vector<std::vector<float>> data_;
   std::optional<Facet> facet_;
-  const size_t image_width_;   ///< Width of the main image.
-  const size_t image_height_;  ///< Height of the main image.
-  BoundingBox box_;  ///< Facet bounding box, including padding/alignment.
+  const size_t full_image_width_;   ///< Width of the main image.
+  const size_t full_image_height_;  ///< Height of the main image.
+  BoundingBox box_;                 ///< Facet bounding box, including padding/alignment.
 
   /**
    * For each y value in box_, a vector with start and end x coordinate in the

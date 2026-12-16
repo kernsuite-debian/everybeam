@@ -6,7 +6,7 @@
 
 #include <aocommon/lane.h>
 #include <aocommon/imagecoordinates.h>
-#include <aocommon/threadpool.h>
+#include <aocommon/system.h>
 #include <cmath>
 #include <iostream>
 namespace everybeam {
@@ -16,13 +16,13 @@ using telescope::PhasedArray;
 namespace griddedresponse {
 
 PhasedArrayGrid::PhasedArrayGrid(
-    const telescope::Telescope* telescope_ptr,
+    const PhasedArray& phased_array,
     const aocommon::CoordinateSystem& coordinate_system)
-    : GriddedResponse(telescope_ptr, coordinate_system),
-      PhasedArrayResponse(static_cast<const PhasedArray*>(telescope_ptr)) {
+    : GriddedResponse(&phased_array, coordinate_system),
+      phased_array_response_(phased_array) {
   // Compute and set number of threads
   const size_t ncpus = aocommon::system::ProcessorCount();
-  const size_t nthreads = std::min(ncpus, telescope_->GetNrStations());
+  const size_t nthreads = std::min(ncpus, phased_array.GetNrStations());
   threads_.resize(nthreads);
 }
 
@@ -36,8 +36,8 @@ void PhasedArrayGrid::Response(BeamMode beam_mode, std::complex<float>* buffer,
   SetITRFVectors(time);
 
   inverse_central_gain_.resize(1);
-  bool apply_normalisation = CalculateBeamNormalisation(
-      beam_mode, time, frequency, station_idx, inverse_central_gain_[0]);
+  bool apply_normalisation = phased_array_response_.CalculateBeamNormalisation(
+      beam_mode, time, frequency, station_idx, ncp_, inverse_central_gain_[0]);
 
   // Prepare threads
   for (auto& thread : threads_) {
@@ -57,8 +57,7 @@ void PhasedArrayGrid::ResponseAllStations(BeamMode beam_mode,
                                           std::complex<float>* buffer,
                                           double time, double frequency,
                                           size_t) {
-  const telescope::PhasedArray& phased_array =
-      static_cast<const telescope::PhasedArray&>(*telescope_);
+  const PhasedArray& phased_array = phased_array_response_.GetPhasedArray();
   aocommon::Lane<Job> lane(threads_.size());
   lane_ = &lane;
 
@@ -67,8 +66,8 @@ void PhasedArrayGrid::ResponseAllStations(BeamMode beam_mode,
   bool apply_normalisation = false;
   inverse_central_gain_.resize(phased_array.GetNrStations());
   for (size_t i = 0; i != phased_array.GetNrStations(); ++i) {
-    apply_normalisation = CalculateBeamNormalisation(
-        beam_mode, time, frequency, i, inverse_central_gain_[i]);
+    apply_normalisation = phased_array_response_.CalculateBeamNormalisation(
+        beam_mode, time, frequency, i, ncp_, inverse_central_gain_[i]);
   }
 
   // Prepare threads
@@ -90,23 +89,23 @@ void PhasedArrayGrid::ResponseAllStations(BeamMode beam_mode,
 
 void PhasedArrayGrid::SetITRFVectors(double time) {
   const coords::ItrfConverter itrf_converter(time);
-  station0_ = itrf_converter.ToItrf(delay_dir_);
-  tile0_ = itrf_converter.ToItrf(tile_beam_dir_);
 
   l_vector_itrf_ = itrf_converter.RaDecToItrf(ra_ + M_PI / 2.0, 0);
   m_vector_itrf_ = itrf_converter.RaDecToItrf(ra_, dec_ + M_PI / 2.0);
   n_vector_itrf_ = itrf_converter.RaDecToItrf(ra_, dec_);
-  diff_beam_centre_ = itrf_converter.ToItrf(preapplied_beam_dir_);
+  phased_array_response_.UpdateItrfVectors(itrf_converter);
+
+  ncp_ = Station::Ncp(time);
 }
 
 void PhasedArrayGrid::CalcThread(BeamMode beam_mode, bool apply_normalisation,
                                  std::complex<float>* buffer, double time,
                                  double frequency) {
-  const telescope::PhasedArray& phased_array =
-      static_cast<const telescope::PhasedArray&>(*telescope_);
+  const PhasedArray& phased_array = phased_array_response_.GetPhasedArray();
   const size_t values_per_ant = width_ * height_ * 4;
-  const double sb_freq =
-      use_channel_frequency_ ? frequency : subband_frequency_;
+  const double sb_freq = phased_array.GetOptions().use_channel_frequency
+                             ? frequency
+                             : phased_array.GetSubbandFrequency();
 
   Job job;
   while (lane_->read(job)) {
@@ -131,19 +130,16 @@ void PhasedArrayGrid::CalcThread(BeamMode beam_mode, bool apply_normalisation,
       std::complex<float>* ant_buffer_ptr =
           base_buffer + job.buffer_offset * values_per_ant;
 
-      const aocommon::MC2x2F gain_matrix = aocommon::MC2x2F(
+      aocommon::MC2x2F gain_matrix(
           phased_array.GetStation(job.antenna_idx)
               .Response(beam_mode, time, frequency, itrf_direction, sb_freq,
-                        station0_, tile0_)
-              .Data());
+                        phased_array_response_.GetStation0(),
+                        phased_array_response_.GetTile0(), false, true, ncp_));
 
       if (apply_normalisation) {
-        aocommon::MC2x2F::ATimesB(ant_buffer_ptr,
-                                  inverse_central_gain_[job.buffer_offset],
-                                  gain_matrix);
-      } else {
-        gain_matrix.AssignTo(ant_buffer_ptr);
+        gain_matrix = inverse_central_gain_[job.buffer_offset] * gain_matrix;
       }
+      gain_matrix.AssignTo(ant_buffer_ptr);
     }
   }
 }

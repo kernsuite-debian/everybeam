@@ -70,8 +70,8 @@ struct GmrtFixture {
                                1e-2);
 
     // The FWHM is approx at the edge. These are (un-squared) voltages, hence
-    // its value is about sqrt(0.5) (=~0.7).
-    const float value_at_edge = 0.697981417;
+    // its value is approximately sqrt(0.5) (=~0.71).
+    const float value_at_edge = 0.780801356;
     const size_t edge_index = Index(kWidth / 2, 0);
     BOOST_CHECK_CLOSE_FRACTION(single_antenna_buffer[edge_index].real(),
                                value_at_edge, 1e-2);
@@ -89,9 +89,9 @@ void CheckUndersampledIntegratedResponse(size_t undersampling_factor) {
                                              1.0);
 
   const std::vector<aocommon::HMC4x4> result =
-      gmrt.grid_response->UndersampledIntegratedResponse(
-          everybeam::CorrectionMode::kFull, time_array, kFrequency, 0,
-          undersampling_factor, baseline_weights);
+      gmrt.grid_response->UndersampledIntegratedCorrection(
+          everybeam::BeamMode::kFull, time_array, kFrequency, 0,
+          undersampling_factor, baseline_weights, false);
   const size_t undersampled_width = kWidth / undersampling_factor;
   const size_t undersampled_height = kHeight / undersampling_factor;
   BOOST_REQUIRE_EQUAL(result.size(), undersampled_width * undersampled_height);
@@ -110,8 +110,9 @@ void CheckUndersampledIntegratedResponse(size_t undersampling_factor) {
         result[undersampled_width / 2].Data(element_index);
 
     std::vector<float> buffer(kWidth * kHeight);
-    gmrt.grid_response->UpsampleResponse(buffer.data(), element_index, kWidth,
-                                         kHeight, result, undersampling_factor);
+    gmrt.grid_response->UpsampleCorrection(buffer.data(), element_index, kWidth,
+                                           kHeight, result,
+                                           undersampling_factor);
 
     const float upsampled_centre_pixel =
         buffer[kWidth * (kHeight / 2) + kWidth / 2];
@@ -119,10 +120,10 @@ void CheckUndersampledIntegratedResponse(size_t undersampling_factor) {
 
     if (element_index == 0 || element_index == 3) {
       BOOST_CHECK_CLOSE_FRACTION(lowres_centre_pixel, 1.0, 1e-2);
-      BOOST_CHECK_CLOSE_FRACTION(lowres_off_centre_pixel, 0.959, 1e-2);
-      BOOST_CHECK_CLOSE_FRACTION(lowres_edge_pixel, 0.487, 1e-2);
+      BOOST_CHECK_CLOSE_FRACTION(lowres_off_centre_pixel, 0.970928371, 1e-2);
+      BOOST_CHECK_CLOSE_FRACTION(lowres_edge_pixel, 0.609650731, 1e-2);
       BOOST_CHECK_CLOSE_FRACTION(upsampled_centre_pixel, 1.0, 1e-2);
-      BOOST_CHECK_CLOSE_FRACTION(upsampled_edge_pixel, 0.487, 1e-2);
+      BOOST_CHECK_CLOSE_FRACTION(upsampled_edge_pixel, 0.609650731, 1e-2);
     } else {
       BOOST_CHECK_LT(std::fabs(lowres_centre_pixel), 1e-2);
       BOOST_CHECK_LT(std::fabs(lowres_off_centre_pixel), 1e-2);
@@ -144,7 +145,7 @@ BOOST_FIXTURE_TEST_CASE(single_antenna_gridded_response, GmrtFixture) {
   // Define buffer and get gridded responses
   std::vector<std::complex<float>> single_antenna_buffer(
       grid_response->GetStationBufferSize(1));
-  grid_response->Response(everybeam::CorrectionMode::kFull,
+  grid_response->Response(everybeam::BeamMode::kFull,
                           single_antenna_buffer.data(), kTime, kFrequency, 0,
                           0);
   BOOST_REQUIRE_EQUAL(single_antenna_buffer.size(),
@@ -156,8 +157,8 @@ BOOST_FIXTURE_TEST_CASE(single_antenna_gridded_response, GmrtFixture) {
 BOOST_FIXTURE_TEST_CASE(all_antennas_gridded_response, GmrtFixture) {
   std::vector<std::complex<float>> buffer(
       grid_response->GetStationBufferSize(telescope->GetNrStations()));
-  grid_response->ResponseAllStations(everybeam::CorrectionMode::kFull,
-                                     buffer.data(), kTime, kFrequency, 0);
+  grid_response->ResponseAllStations(everybeam::BeamMode::kFull, buffer.data(),
+                                     kTime, kFrequency, 0);
   const size_t single_antenna_size = kWidth * kHeight * 4;
   const size_t expected_size = telescope->GetNrStations() * single_antenna_size;
   BOOST_REQUIRE_EQUAL(buffer.size(), expected_size);

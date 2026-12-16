@@ -38,8 +38,7 @@ class NLPLFitterData {
     return GSL_SUCCESS;
   }
 
-  static int FittingDerivative(const gsl_vector* x_vector, void* data,
-                               gsl_matrix* j_matrix) {
+  static int FittingDerivative(const gsl_vector* x_vector, void* data, gsl_matrix* j_matrix) {
     const NLPLFitterData& fitterData = *reinterpret_cast<NLPLFitterData*>(data);
     const double exponent = gsl_vector_get(x_vector, 0);
     const double factor = gsl_vector_get(x_vector, 1);
@@ -65,8 +64,7 @@ class NLPLFitterData {
     return GSL_SUCCESS;
   }
 
-  static int FittingSecondOrder(const gsl_vector* x_vector, void* data,
-                                gsl_vector* f) {
+  static int FittingSecondOrder(const gsl_vector* x_vector, void* data, gsl_vector* f) {
     const NLPLFitterData& fitterData = *reinterpret_cast<NLPLFitterData*>(data);
     const double exponent = gsl_vector_get(x_vector, 0);
     const double b = gsl_vector_get(x_vector, 1);
@@ -83,8 +81,8 @@ class NLPLFitterData {
     return GSL_SUCCESS;
   }
 
-  static int FittingSecondOrderDerivative(const gsl_vector* x_vector,
-                                          void* data, gsl_matrix* j_matrix) {
+  static int FittingSecondOrderDerivative(const gsl_vector* x_vector, void* data,
+                                          gsl_matrix* j_matrix) {
     const NLPLFitterData& fitterData = *reinterpret_cast<NLPLFitterData*>(data);
     const double a = gsl_vector_get(x_vector, 0);
     const double b = gsl_vector_get(x_vector, 1);
@@ -112,15 +110,14 @@ class NLPLFitterData {
     return GSL_SUCCESS;
   }
 
-  static int FittingSecondOrderBoth(const gsl_vector* x, void* data,
-                                    gsl_vector* f, gsl_matrix* j_matrix) {
+  static int FittingSecondOrderBoth(const gsl_vector* x, void* data, gsl_vector* f,
+                                    gsl_matrix* j_matrix) {
     FittingSecondOrder(x, data, f);
     FittingSecondOrderDerivative(x, data, j_matrix);
     return GSL_SUCCESS;
   }
 
-  static int FittingMultiOrder(const gsl_vector* x_vector, void* data,
-                               gsl_vector* f) {
+  static int FittingMultiOrder(const gsl_vector* x_vector, void* data, gsl_vector* f) {
     const NLPLFitterData& fitterData = *reinterpret_cast<NLPLFitterData*>(data);
 
     for (size_t i = 0; i != fitterData.points.size(); ++i) {
@@ -170,8 +167,8 @@ class NLPLFitterData {
     return GSL_SUCCESS;
   }
 
-  static int FittingMultiOrderBoth(const gsl_vector* x, void* data,
-                                   gsl_vector* f, gsl_matrix* j_matrix) {
+  static int FittingMultiOrderBoth(const gsl_vector* x, void* data, gsl_vector* f,
+                                   gsl_matrix* j_matrix) {
     FittingMultiOrder(x, data, f);
     FittingMultiOrderDerivative(x, data, j_matrix);
     return GSL_SUCCESS;
@@ -192,8 +189,7 @@ void NonLinearPowerLawFitter::Fit(NumT& exponent, NumT& factor) {
     fdf.params = data_.get();
 
     double initial_values_array[2] = {exponent, factor};
-    gsl_vector_view initial_values =
-        gsl_vector_view_array(initial_values_array, 2);
+    gsl_vector_view initial_values = gsl_vector_view_array(initial_values_array, 2);
     gsl_multifit_fdfsolver_set(data_->solver, &fdf, &initial_values.vector);
 
     int status;
@@ -204,8 +200,7 @@ void NonLinearPowerLawFitter::Fit(NumT& exponent, NumT& factor) {
 
       if (status) break;
 
-      status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x,
-                                       1.0e-7, 1.0e-7);
+      status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x, 1.0e-7, 1.0e-7);
 
     } while (status == GSL_CONTINUE && iter < 500);
 
@@ -216,8 +211,8 @@ void NonLinearPowerLawFitter::Fit(NumT& exponent, NumT& factor) {
   } else {
     exponent = 0.0;
     factor = 0.0;
-    for (size_t i = 0; i != data_->points.size(); ++i) {
-      factor += data_->points[i].second;
+    for (const std::pair<double, double>& point : data_->points) {
+      factor += point.second;
     }
     factor /= NumT(data_->points.size());
   }
@@ -240,8 +235,7 @@ void NonLinearPowerLawFitter::Fit(NumT& a, NumT& b, NumT& c) {
     fdf.params = data_.get();
 
     double initial_values_array[3] = {a, b, c};
-    gsl_vector_view initial_values =
-        gsl_vector_view_array(initial_values_array, 3);
+    gsl_vector_view initial_values = gsl_vector_view_array(initial_values_array, 3);
     gsl_multifit_fdfsolver_set(data_->solver, &fdf, &initial_values.vector);
 
     int status;
@@ -252,8 +246,7 @@ void NonLinearPowerLawFitter::Fit(NumT& a, NumT& b, NumT& c) {
 
       if (status) break;
 
-      status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x,
-                                       1.0e-7, 1.0e-7);
+      status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x, 1.0e-7, 1.0e-7);
 
     } while (status == GSL_CONTINUE && iter < 500);
 
@@ -265,12 +258,10 @@ void NonLinearPowerLawFitter::Fit(NumT& a, NumT& b, NumT& c) {
   }
 }
 
-void NonLinearPowerLawFitter::FitImplementation(std::vector<NumT>& terms,
-                                                size_t n_terms) {
+void NonLinearPowerLawFitter::FitImplementation(std::vector<NumT>& terms, size_t n_terms) {
   data_->n_terms = n_terms;
   const gsl_multifit_fdfsolver_type* t = gsl_multifit_fdfsolver_lmsder;
-  data_->solver =
-      gsl_multifit_fdfsolver_alloc(t, data_->points.size(), n_terms);
+  data_->solver = gsl_multifit_fdfsolver_alloc(t, data_->points.size(), n_terms);
 
   gsl_multifit_function_fdf fdf;
   fdf.f = &NLPLFitterData::FittingMultiOrder;
@@ -281,8 +272,7 @@ void NonLinearPowerLawFitter::FitImplementation(std::vector<NumT>& terms,
   fdf.params = data_.get();
 
   std::vector<double> termsView(terms.begin(), terms.end());
-  gsl_vector_view initial_values =
-      gsl_vector_view_array(termsView.data(), n_terms);
+  gsl_vector_view initial_values = gsl_vector_view_array(termsView.data(), n_terms);
   gsl_multifit_fdfsolver_set(data_->solver, &fdf, &initial_values.vector);
 
   int status;
@@ -293,14 +283,13 @@ void NonLinearPowerLawFitter::FitImplementation(std::vector<NumT>& terms,
 
     if (status) break;
 
-    status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x,
-                                     1.0e-6, 1.0e-6);
+    status = gsl_multifit_test_delta(data_->solver->dx, data_->solver->x, 1.0e-6, 1.0e-6);
 
   } while (status == GSL_CONTINUE && iter < 5000);
 
   if (status != GSL_SUCCESS) {
-    std::cout << "Warning: not converged! (niter=" << iter
-              << ", status=" << gsl_strerror(status) << ")\n";
+    std::cout << "Warning: not converged! (niter=" << iter << ", status=" << gsl_strerror(status)
+              << ")\n";
   }
   for (size_t i = 0; i != n_terms; ++i) {
     terms[i] = gsl_vector_get(data_->solver->x, i);
@@ -309,14 +298,11 @@ void NonLinearPowerLawFitter::FitImplementation(std::vector<NumT>& terms,
   gsl_multifit_fdfsolver_free(data_->solver);
 }
 
-NonLinearPowerLawFitter::NonLinearPowerLawFitter()
-    : data_(new NLPLFitterData()) {}
+NonLinearPowerLawFitter::NonLinearPowerLawFitter() : data_(new NLPLFitterData()) {}
 
 NonLinearPowerLawFitter::~NonLinearPowerLawFitter() = default;
 
-void NonLinearPowerLawFitter::AddDataPoint(NumT x, NumT y) {
-  data_->points.emplace_back(x, y);
-}
+void NonLinearPowerLawFitter::AddDataPoint(NumT x, NumT y) { data_->points.emplace_back(x, y); }
 
 void NonLinearPowerLawFitter::Fit(std::vector<NumT>& terms, size_t n_terms) {
   terms.assign(n_terms, 0.0);
@@ -352,8 +338,7 @@ void NonLinearPowerLawFitter::Fit(std::vector<NumT>& terms, size_t n_terms) {
   }
 }
 
-void NonLinearPowerLawFitter::FitStable(std::vector<NumT>& terms,
-                                        size_t n_terms) {
+void NonLinearPowerLawFitter::FitStable(std::vector<NumT>& terms, size_t n_terms) {
   terms.assign(n_terms, 0.0);
   if (n_terms == 0) return;
 
@@ -433,8 +418,9 @@ void NonLinearPowerLawFitter::FastFit(NumT& exponent, NumT& factor) {
   }
 }
 
-NonLinearPowerLawFitter::NumT NonLinearPowerLawFitter::Evaluate(
-    NumT x, const std::vector<NumT>& terms, NumT reference_frequency_hz) {
+NonLinearPowerLawFitter::NumT NonLinearPowerLawFitter::Evaluate(NumT x,
+                                                                const std::vector<NumT>& terms,
+                                                                NumT reference_frequency_hz) {
   if (terms.empty()) return 0.0;
   NumT y = 0.0;
   const NumT lg = std::log10(x / reference_frequency_hz);

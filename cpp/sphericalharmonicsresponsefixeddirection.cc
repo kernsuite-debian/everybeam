@@ -66,10 +66,10 @@ aocommon::MC2x2 SphericalHarmonicsResponseFixedDirection::ComputeResponse(
         coefficients(1, frequency_index, element_index, i);
     const std::complex<double> q2 = base_functions_(i, 0);
     const std::complex<double> q3 = base_functions_(i, 1);
-    response[0] += q2 * c0;  // xx
-    response[1] += q3 * c0;  // xy
-    response[2] += q2 * c1;  // yx
-    response[3] += q3 * c1;  // yy
+
+    //                                         xx, xy, yx, yy
+    response += ElementProduct(aocommon::MC2x2(q2, q3, q2, q3),
+                               aocommon::MC2x2(c0, c0, c1, c1));
   }
 
   return response;

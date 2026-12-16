@@ -7,11 +7,11 @@
 #ifndef EVERYBEAM_TELESCOPE_DISH_H_
 #define EVERYBEAM_TELESCOPE_DISH_H_
 
-#include "telescope.h"
-
-#include "../circularsymmetric/coefficients.h"
-
 #include <casacore/measures/Measures/MDirection.h>
+#include <casacore/ms/MeasurementSets/MeasurementSet.h>
+
+#include "telescope.h"
+#include "../circularsymmetric/coefficients.h"
 
 namespace everybeam {
 
@@ -29,7 +29,9 @@ namespace telescope {
  * This class calculates the a-terms for dishes with a circularly symmetric
  * response.
  */
-class [[gnu::visibility("default")]] Dish final : public Telescope {
+// Dish is part of the public API, since DP3 does a dynamic cast to it for
+// determining if the telescope is homeogeneous.
+class EVERYBEAM_PUBLIC_API Dish final : public Telescope {
  public:
   Dish(const casacore::MeasurementSet& ms,
        std::unique_ptr<circularsymmetric::Coefficients> coefficients,
@@ -38,8 +40,10 @@ class [[gnu::visibility("default")]] Dish final : public Telescope {
   std::unique_ptr<griddedresponse::GriddedResponse> GetGriddedResponse(
       const aocommon::CoordinateSystem& coordinate_system) const override;
 
-  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(double time)
-      const override;
+  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
+      double time) const override;
+
+  bool IsHomogeneous() const override { return true; };
 
   /**
    * @brief Get (ra, dec) pointings of fields.
@@ -51,6 +55,10 @@ class [[gnu::visibility("default")]] Dish final : public Telescope {
     return field_pointing_;
   }
 
+  const std::vector<casacore::MDirection>& GetFieldPointingMDirection() const {
+    return field_pointing_mdirection_;
+  }
+
   const circularsymmetric::Coefficients* GetDishCoefficients() const {
     return dish_coefficients_.get();
   }
@@ -59,6 +67,7 @@ class [[gnu::visibility("default")]] Dish final : public Telescope {
   std::unique_ptr<circularsymmetric::Coefficients> dish_coefficients_;
   /// Store ra, dec pointing per field id from measurement set
   std::vector<std::pair<double, double>> field_pointing_;
+  std::vector<casacore::MDirection> field_pointing_mdirection_;
 };
 }  // namespace telescope
 }  // namespace everybeam

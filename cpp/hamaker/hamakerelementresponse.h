@@ -4,16 +4,16 @@
 #ifndef EVERYBEAM_HAMAKER_ELEMENTRESPONSE_H_
 #define EVERYBEAM_HAMAKER_ELEMENTRESPONSE_H_
 
+#include <memory>
+
+#include "../common/types.h"
 #include "../elementresponse.h"
 #include "hamakercoeff.h"
-
-#include <memory>
 
 namespace everybeam {
 
 //! Implementation of the Hamaker response model
-class [[gnu::visibility("default")]] HamakerElementResponse
-    : public ElementResponse {
+class EVERYBEAM_VISIBLE HamakerElementResponse : public ElementResponse {
  public:
   explicit HamakerElementResponse(const std::string& name);
 
@@ -21,8 +21,8 @@ class [[gnu::visibility("default")]] HamakerElementResponse
     return ElementResponseModel::kHamaker;
   }
 
-  aocommon::MC2x2 Response(double freq, double theta, double phi)
-      const final override;
+  aocommon::MC2x2 Response(double freq, double theta,
+                           double phi) const final override;
 
   /**
    * @brief Get instance of Hamaker LBA response

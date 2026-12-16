@@ -10,13 +10,15 @@
 #include <casacore/measures/Measures/MDirection.h>
 #include <casacore/measures/Measures/MEpoch.h>
 
+#include "../common/casautils.h"
+
 namespace everybeam {
 namespace coords {
 // TODO: Initialize converter with a time (and fixed position) and convert
 // specific directions.
 //      Needed for wslean as well as for the makeeverybeam executable.
 
-ItrfConverter::ItrfConverter(real_t time) {
+ItrfConverter::ItrfConverter(double time) {
   // create ITRF Direction from fixed stationposition
   casacore::MVPosition mv_position(ITRFDirection::LOFARPosition()[0],
                                    ITRFDirection::LOFARPosition()[1],
@@ -33,12 +35,7 @@ ItrfConverter::ItrfConverter(real_t time) {
 }
 
 vector3r_t ItrfConverter::RaDecToItrf(const double ra, const double dec) const {
-  const casacore::Unit rad_unit("rad");
-  const casacore::MVDirection mv_direction(casacore::Quantity(ra, rad_unit),
-                                           casacore::Quantity(dec, rad_unit));
-  const casacore::MDirection m_direction(mv_direction,
-                                         casacore::MDirection::J2000);
-  return ToItrf(m_direction);
+  return ToItrf(common::RaDecToDirection(ra, dec));
 }
 
 vector3r_t ItrfConverter::ToItrf(const casacore::MDirection& direction) const {

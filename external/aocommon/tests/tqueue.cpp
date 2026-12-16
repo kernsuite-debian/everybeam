@@ -91,9 +91,8 @@ BOOST_AUTO_TEST_CASE(clear) {
 /// work, for that reason: The compiler will complain.)
 BOOST_AUTO_TEST_CASE(vector_of_fifo_of_move_only_type) {
   // Check using type traits.
-  static_assert(
-      std::is_nothrow_move_constructible<Queue<std::unique_ptr<int>>>::value,
-      "Queue is 'nothrow move constructible'");
+  static_assert(std::is_nothrow_move_constructible<Queue<std::unique_ptr<int>>>::value,
+                "Queue is 'nothrow move constructible'");
 
   // Check by creating a vector of Fifos.
   std::vector<Queue<std::unique_ptr<int>>> queues(1);

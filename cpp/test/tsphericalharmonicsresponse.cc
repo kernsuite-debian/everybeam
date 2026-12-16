@@ -11,7 +11,7 @@
 #include <type_traits>
 
 #include <boost/test/unit_test.hpp>
-#include <xtensor/xview.hpp>
+#include <xtensor/views/xview.hpp>
 
 #include <H5Cpp.h>
 
@@ -144,14 +144,14 @@ class H5Fixture {
     created_files_.push_back(kFilename);
 
     BOOST_CHECK_THROW(TestResponse(kFilename, element_index),
-                      std::runtime_error);
+                      std::invalid_argument);
   }
 
   static void CheckEqualResponse(const aocommon::MC2x2& left,
                                  const aocommon::MC2x2& right) {
     for (std::size_t i = 0; i < 4; ++i) {
-      BOOST_CHECK_CLOSE(left[i].real(), right[i].real(), 1.0e-9);
-      BOOST_CHECK_CLOSE(left[i].imag(), right[i].imag(), 1.0e-9);
+      BOOST_CHECK_CLOSE(left.Get(i).real(), right.Get(i).real(), 1.0e-9);
+      BOOST_CHECK_CLOSE(left.Get(i).imag(), right.Get(i).imag(), 1.0e-9);
     }
   }
 
@@ -267,7 +267,7 @@ BOOST_FIXTURE_TEST_CASE(read_nms, H5Fixture) {
 
 BOOST_AUTO_TEST_CASE(missing_file) {
   BOOST_CHECK_THROW(TestResponse("does_not_exist.h5", std::nullopt),
-                    std::runtime_error);
+                    std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(invalid_file) {
@@ -364,10 +364,10 @@ BOOST_FIXTURE_TEST_CASE(fixate_direction, H5Fixture) {
       element_response->Response(kFrequency, kTheta2, kPhi2);
   // Verify that the response is completely different for direction2.
   for (std::size_t i = 0; i < 4; ++i) {
-    BOOST_TEST(std::abs(expected_response_1[i].real() -
-                        expected_response_2[i].real()) > 0.1);
-    BOOST_TEST(std::abs(expected_response_1[i].imag() -
-                        expected_response_2[i].imag()) > 0.1);
+    BOOST_TEST(std::abs(expected_response_1.Get(i).real() -
+                        expected_response_2.Get(i).real()) > 0.1);
+    BOOST_TEST(std::abs(expected_response_1.Get(i).imag() -
+                        expected_response_2.Get(i).imag()) > 0.1);
   }
 
   CheckEqualResponse(expected_response_2,

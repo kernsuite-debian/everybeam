@@ -6,6 +6,8 @@
 // Marcin Sokolowski (May 2017) - marcin.sokolowski@curtin.edu.au 20 May 2017 :
 // Somewhat optimized by André Offringa.
 
+#include "beam2016implementation.h"
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -15,11 +17,12 @@
 #include <string>
 #include <vector>
 
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/legendre.hpp>
 
 #include <H5Cpp.h>
 
-#include "beam2016implementation.h"
+#include <aocommon/uvector.h>
 
 using everybeam::mwabeam::Beam2016Implementation;
 using everybeam::mwabeam::JonesMatrix;
@@ -66,8 +69,7 @@ Beam2016Implementation::Beam2016Implementation(const double* delays,
       _calcModesLastDelays(),
       _calcModesLastAmps(),
       _h5File(),
-      _searchPath(searchPath),
-      _factorial(100) {
+      _searchPath(searchPath) {
   if (delays == nullptr)
     std::fill(_delays, _delays + N_ANT_COUNT, 0.0);
   else
@@ -88,11 +90,10 @@ Beam2016Implementation::Beam2016Implementation(const double* delays,
 //--------------------------------------------------------------------
 // Calculation of Jones matrix
 //------------------------------------------------------------------------------------------------------------------
-void Beam2016Implementation::CalcJonesArray(vector<vector<double>>& azim_arr,
-                                            vector<vector<double>>& za_arr,
-                                            vector<vector<JonesMatrix>>& jones,
-                                            int freq_hz_param,
-                                            bool bZenithNorm) {
+void Beam2016Implementation::CalcJonesArray(
+    vector<vector<double>>& azim_arr, vector<vector<double>>& za_arr,
+    vector<vector<aocommon::MC2x2>>& jones, int freq_hz_param,
+    bool bZenithNorm) {
   // convert AZIM -> FEKO PHI phi=90-azim or azim=90-phi :
   // python : phi_arr=math.pi/2-phi_arr #Convert to East through North (FEKO
   // coords)
@@ -110,6 +111,7 @@ void Beam2016Implementation::CalcJonesArray(vector<vector<double>>& azim_arr,
   }
 
   JonesMatrix::zeros(jones, azim_arr[0].size(), azim_arr.size());
+  const double frequency(freq_hz_param);
 
   for (size_t y = 0; y < azim_arr.size(); y++) {
     vector<double>& image_row = azim_arr[y];
@@ -117,7 +119,8 @@ void Beam2016Implementation::CalcJonesArray(vector<vector<double>>& azim_arr,
       double azim_deg = image_row[x];
       double za_deg = (za_arr[y])[x];
 
-      jones[y][x] = CalcJones(azim_deg, za_deg, freq_hz_param, bZenithNorm);
+      CalcJones(&jones[y][x], azim_deg, za_deg, std::span(&frequency, 1),
+                bZenithNorm);
     }
   }
 }
@@ -137,53 +140,66 @@ JonesMatrix Beam2016Implementation::CalcJonesDirect(
   return jones;
 }
 
-JonesMatrix Beam2016Implementation::CalcJones(double az_deg, double za_deg,
-                                              int freq_hz_param,
-                                              bool bZenithNorm) {
-  RecursiveLock<std::mutex> lock(mutex_, std::defer_lock);
-  return CalcJones(az_deg, za_deg, freq_hz_param, _delays, _amps, lock,
-                   bZenithNorm);
+void Beam2016Implementation::CalcJones(aocommon::MC2x2* result, double az_deg,
+                                       double za_deg,
+                                       std::span<const double> frequencies,
+                                       bool bZenithNorm) {
+  CalcJones(result, az_deg, za_deg, frequencies, _delays, _amps, mutex_,
+            bZenithNorm);
 }
 
-JonesMatrix Beam2016Implementation::CalcJones(double az_deg, double za_deg,
-                                              int freq_hz, const double* delays,
-                                              const double* amps,
-                                              RecursiveLock<std::mutex>& lock,
-                                              bool bZenithNorm) {
-  if (!has_freq(freq_hz)) {
-    freq_hz = find_closest_freq(freq_hz);
-  }
-
-  Coefficients coefsX, coefsY;
-  GetModes(freq_hz, N_ANT_COUNT, delays, amps, coefsX, coefsY, lock);
-
-  JonesMatrix result =
-      CalcJonesDirect(az_deg * deg2rad, za_deg * deg2rad, coefsX, coefsY);
-
-  if (bZenithNorm) {
-    JonesMatrix normMatrix;
-
-    std::lock_guard<RecursiveLock<std::mutex>> glock(lock);
-    std::map<int, JonesMatrix>::const_iterator iter =
-        _normJonesCache.find(freq_hz);
-    if (iter == _normJonesCache.end()) {
-      normMatrix = CalcZenithNormMatrix(freq_hz, lock);
-      _normJonesCache.insert(std::make_pair(freq_hz, normMatrix));
-    } else {
-      normMatrix = iter->second;
+void Beam2016Implementation::CalcJones(aocommon::MC2x2* result, double az_deg,
+                                       double za_deg,
+                                       std::span<const double> frequencies,
+                                       const double* delays, const double* amps,
+                                       std::recursive_mutex& lock,
+                                       bool bZenithNorm) {
+  int previous_frequency = -1;
+  aocommon::MC2x2 previous_jones;
+  for (double double_frequency : frequencies) {
+    int freq_hz = double_frequency;
+    if (!has_freq(freq_hz)) {
+      freq_hz = find_closest_freq(freq_hz);
     }
+    // Because it's likely that consecutive frequencies are asked which are all
+    // evaluated with the same (tabulated) coefficients, make sure to skip
+    // redundant recalculations.
+    if (freq_hz == previous_frequency) {
+      *result = previous_jones;
+    } else {
+      previous_frequency = freq_hz;
+      Coefficients coefsX, coefsY;
+      GetModes(freq_hz, N_ANT_COUNT, delays, amps, coefsX, coefsY, lock);
 
-    result.j00 = result.j00 / normMatrix.j00;
-    result.j01 = result.j01 / normMatrix.j01;
-    result.j10 = result.j10 / normMatrix.j10;
-    result.j11 = result.j11 / normMatrix.j11;
+      const JonesMatrix jones_result =
+          CalcJonesDirect(az_deg * deg2rad, za_deg * deg2rad, coefsX, coefsY);
+      *result = aocommon::MC2x2(jones_result.j00, jones_result.j01,
+                                jones_result.j10, jones_result.j11);
+      if (bZenithNorm) {
+        JonesMatrix normMatrix;
+
+        std::lock_guard glock(lock);
+        std::map<int, JonesMatrix>::const_iterator iter =
+            _normJonesCache.find(freq_hz);
+        if (iter == _normJonesCache.end()) {
+          normMatrix = CalcZenithNormMatrix(freq_hz, lock);
+          _normJonesCache.insert(std::make_pair(freq_hz, normMatrix));
+        } else {
+          normMatrix = iter->second;
+        }
+
+        *result = aocommon::MC2x2(
+            result->Get(0) / normMatrix.j00, result->Get(1) / normMatrix.j01,
+            result->Get(2) / normMatrix.j10, result->Get(3) / normMatrix.j11);
+      }
+      previous_jones = *result;
+    }
+    ++result;
   }
-
-  return result;
 }
 
 JonesMatrix Beam2016Implementation::CalcZenithNormMatrix(
-    int freq_hz, RecursiveLock<std::mutex>& lock) {
+    int freq_hz, std::recursive_mutex& lock) {
   // std::cout << "INFO : calculating Jones matrix for frequency = " << freq_hz
   // << " Hz\n";
 
@@ -196,7 +212,7 @@ JonesMatrix Beam2016Implementation::CalcZenithNormMatrix(
   double j10_max_az = 0.00;
   double j11_max_az = 90.00;
 
-  JonesMatrix tmp_jones = JonesMatrix(1, 1, 1, 1);
+  aocommon::MC2x2 tmp_jones(1, 1, 1, 1);
   JonesMatrix jonesMatrix;
 
   // default delays at zenith
@@ -204,26 +220,27 @@ JonesMatrix Beam2016Implementation::CalcZenithNormMatrix(
                                              0, 0, 0, 0, 0, 0, 0, 0};
   const double defaultAmps[N_ANT_COUNT] = {1, 1, 1, 1, 1, 1, 1, 1,
                                            1, 1, 1, 1, 1, 1, 1, 1};
-
+  const double frequency(freq_hz);
+  const std::span frequencies(&frequency, 1);
   // j00 :
-  tmp_jones = CalcJones(j00_max_az, 0, freq_hz, defaultDelays, defaultAmps,
-                        lock, false);
-  jonesMatrix.j00 = abs(tmp_jones.j00);
+  CalcJones(&tmp_jones, j00_max_az, 0, frequencies, defaultDelays, defaultAmps,
+            lock, false);
+  jonesMatrix.j00 = abs(tmp_jones.Get(0));
 
   // j01 :
-  tmp_jones = CalcJones(j01_max_az, 0, freq_hz, defaultDelays, defaultAmps,
-                        lock, false);
-  jonesMatrix.j01 = abs(tmp_jones.j01);
+  CalcJones(&tmp_jones, j01_max_az, 0, frequencies, defaultDelays, defaultAmps,
+            lock, false);
+  jonesMatrix.j01 = abs(tmp_jones.Get(1));
 
   // j10 :
-  tmp_jones = CalcJones(j10_max_az, 0, freq_hz, defaultDelays, defaultAmps,
-                        lock, false);
-  jonesMatrix.j10 = abs(tmp_jones.j10);
+  CalcJones(&tmp_jones, j10_max_az, 0, frequencies, defaultDelays, defaultAmps,
+            lock, false);
+  jonesMatrix.j10 = abs(tmp_jones.Get(2));
 
   // j11 :
-  tmp_jones = CalcJones(j11_max_az, 0, freq_hz, defaultDelays, defaultAmps,
-                        lock, false);
-  jonesMatrix.j11 = abs(tmp_jones.j11);
+  CalcJones(&tmp_jones, j11_max_az, 0, frequencies, defaultDelays, defaultAmps,
+            lock, false);
+  jonesMatrix.j11 = abs(tmp_jones.Get(3));
 
   return jonesMatrix;
 }
@@ -258,7 +275,8 @@ void Beam2016Implementation::CalcSigmas(double phi, double theta,
     double m_abs_m = coefs.MabsM[i];
 
     double c_mn_sqr =
-        (0.5 * (2 * N + 1) * _factorial(N - abs(M)) / _factorial(N + abs(M)));
+        (0.5 * (2 * N + 1) *
+         boost::math::tgamma_ratio<double>(N - abs(M) + 1, N + abs(M) + 1));
     double c_mn = sqrt(c_mn_sqr);
 
     complex<double> ejm_phi(cos(M * phi), sin(M * phi));
@@ -322,8 +340,8 @@ void Beam2016Implementation::GetModes(int freq_hz, size_t n_ant,
                                       const double* delays, const double* amps,
                                       Coefficients& coefsX,
                                       Coefficients& coefsY,
-                                      RecursiveLock<std::mutex>& lock) {
-  std::unique_lock<RecursiveLock<std::mutex>> glock(lock);
+                                      std::recursive_mutex& lock) {
+  std::unique_lock glock(lock);
   if (IsCalcModesRequired(freq_hz, n_ant, delays, amps)) {
     glock.unlock();
     coefsX.Nmax = CalcModes(freq_hz, n_ant, delays, amps, 'X', coefsX, lock);
@@ -347,7 +365,7 @@ double Beam2016Implementation::CalcModes(int freq_hz, size_t n_ant,
                                          const double* delays,
                                          const double* amp, char pol,
                                          Coefficients& coefs,
-                                         RecursiveLock<std::mutex>& lock) {
+                                         std::recursive_mutex& lock) {
   vector<double> phases(n_ant);
   double Nmax = 0;
   coefs.M_accum.clear();
@@ -559,7 +577,7 @@ int Beam2016Implementation::P1sin(int nmax, double theta,
 
     int ind_start =
         (n - 1) * (n - 1) + 2 * (n - 1);  // #start index to populate
-    int ind_stop = n * n + 2 * n;         //#stop index to populate
+    int ind_stop = n * n + 2 * n;         // #stop index to populate
 
     // P_sin[np.arange(ind_start,ind_stop)]=np.append(np.flipud(Pm_sin[1::,0]),Pm_sin)
     int modified = 0;
@@ -592,7 +610,7 @@ void Beam2016Implementation::lpmv(vector<double>& output, int n, double x) {
 //-----------------------------------------------------------------------------------
 // HDF5 File interface and data structures for H5 data
 //-----------------------------------------------------------------------------------
-// This function goes thorugh all dataset names and records them info list of
+// This function goes through all dataset names and records them into a list of
 // strings : Beam2016Implementation::m_obj_list
 herr_t Beam2016Implementation::list_obj_iterate(hid_t /*loc_id*/,
                                                 const char* name,
@@ -625,8 +643,8 @@ herr_t Beam2016Implementation::list_obj_iterate(hid_t /*loc_id*/,
 }
 
 const std::vector<std::vector<double>>& Beam2016Implementation::GetDataSet(
-    const DataSetIndex& index, RecursiveLock<std::mutex>& lock) {
-  std::lock_guard<RecursiveLock<std::mutex>> glock(lock);
+    const DataSetIndex& index, std::recursive_mutex& lock) {
+  std::lock_guard glock(lock);
   auto iter = _dataSetCache.find(index);
   if (iter == _dataSetCache.end()) {
     iter =
@@ -668,7 +686,7 @@ void Beam2016Implementation::ReadDataSet(const std::string& dataset_name,
 // Read data from H5 file, file name is specified in the object constructor
 void Beam2016Implementation::Read() {
   std::string h5_path = _searchPath;
-  _h5File.reset(new H5::H5File(h5_path.c_str(), H5F_ACC_RDONLY));
+  _h5File = std::make_unique<H5::H5File>(h5_path.c_str(), H5F_ACC_RDONLY);
 
   // hid_t group_id = m_pH5File->getId();
   hid_t file_id = _h5File->getId();
@@ -729,8 +747,8 @@ void Beam2016Implementation::Read() {
   ReadDataSet("modes", m_Modes, *_h5File);
 }
 
-void JonesMatrix::zeros(vector<vector<JonesMatrix>>& jones, size_t x_size,
+void JonesMatrix::zeros(vector<vector<aocommon::MC2x2>>& jones, size_t x_size,
                         size_t y_size) {
-  vector<JonesMatrix> zero_vector(x_size, JonesMatrix(0, 0, 0, 0));
+  vector<aocommon::MC2x2> zero_vector(x_size, aocommon::MC2x2(0, 0, 0, 0));
   jones.assign(y_size, zero_vector);
 }

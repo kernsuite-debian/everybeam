@@ -35,13 +35,28 @@ ElementResponseModel ElementResponseModelFromString(
     element_response_enum = everybeam::ElementResponseModel::kDefault;
   } else if (element_response_upper == "HAMAKER") {
     element_response_enum = everybeam::ElementResponseModel::kHamaker;
+  } else if (element_response_upper == "HAMAKER_LBA") {
+    element_response_enum = everybeam::ElementResponseModel::kHamakerLba;
   } else if (element_response_upper == "LOBES") {
     element_response_enum = everybeam::ElementResponseModel::kLOBES;
-  } else if (element_response_upper == "OSKARDIPOLE") {
+  } else if (element_response_upper == "LWA") {
+    element_response_enum = everybeam::ElementResponseModel::kLwa;
+  } else if (element_response_upper == "OSKAR_DIPOLE" ||
+             element_response_upper == "OSKARDIPOLE") {
     element_response_enum = everybeam::ElementResponseModel::kOSKARDipole;
-  } else if (element_response_upper == "OSKARSPHERICALWAVE") {
+  } else if (element_response_upper == "OSKAR_DIPOLE_COS" ||
+             element_response_upper == "OSKARDIPOLECOS") {
+    element_response_enum = everybeam::ElementResponseModel::kOSKARDipoleCos;
+  } else if (element_response_upper == "OSKARSPHERICALWAVE" ||
+             element_response_upper == "SKALA40_WAVE") {
     element_response_enum =
         everybeam::ElementResponseModel::kOSKARSphericalWave;
+  } else if (element_response_upper == "SKALOW_FEKO") {
+    element_response_enum = everybeam::ElementResponseModel::kSkaLowFeko;
+  } else if (element_response_upper == "SKAMID_ANALYTICAL") {
+    element_response_enum = everybeam::ElementResponseModel::kSkaMidAnalytical;
+  } else if (element_response_upper == "GRIDDED_EEP") {
+    element_response_enum = everybeam::ElementResponseModel::kGriddedEep;
   } else {
     std::stringstream message;
     message << "The specified element response model " << element_response
@@ -62,6 +77,9 @@ std::ostream& operator<<(std::ostream& os, ElementResponseModel model) {
     case ElementResponseModel::kLOBES:
       os << "LOBES";
       break;
+    case ElementResponseModel::kLwa:
+      os << "LWA";
+      break;
     case ElementResponseModel::kOSKARDipole:
       os << "OSKARDipole";
       break;
@@ -70,6 +88,12 @@ std::ostream& operator<<(std::ostream& os, ElementResponseModel model) {
       break;
     case ElementResponseModel::kSkaMidAnalytical:
       os << "SKA MID Analytical Beam";
+      break;
+    case ElementResponseModel::kSkaLowFeko:
+      os << "SKA LOW FEKO";
+      break;
+    case ElementResponseModel::kGriddedEep:
+      os << "Gridded EEP";
       break;
     default:
       os.setstate(std::ios_base::failbit);

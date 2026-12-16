@@ -5,10 +5,10 @@
 import matplotlib
 
 matplotlib.use("tkagg")
-from matplotlib import pyplot as plt
-from scipy.io import loadmat
 import lobes
 import numpy as np
+from matplotlib import pyplot as plt
+from scipy.io import loadmat
 
 # create a vectorized element_response_lba function from the scalar function in lobes module
 # results are stacked in one array

@@ -14,51 +14,51 @@ namespace telescope {
 std::unique_ptr<griddedresponse::GriddedResponse>
 PhasedArray::GetGriddedResponse(
     const aocommon::CoordinateSystem& coordinate_system) const {
-  return std::make_unique<griddedresponse::PhasedArrayGrid>(this,
+  return std::make_unique<griddedresponse::PhasedArrayGrid>(*this,
                                                             coordinate_system);
 }
 
 std::unique_ptr<pointresponse::PointResponse> PhasedArray::GetPointResponse(
     double time) const {
-  return std::make_unique<pointresponse::PhasedArrayPoint>(this, time);
+  return std::make_unique<pointresponse::PhasedArrayPoint>(*this, time);
 }
 
 void PhasedArray::CalculatePreappliedBeamOptions(
-    const casacore::MeasurementSet& ms, const std::string& data_column_name,
-    casacore::MDirection& preapplied_beam_dir,
-    CorrectionMode& correction_mode) {
+    const casacore::MeasurementSet& ms) {
   casacore::ScalarMeasColumn<casacore::MDirection> referenceDirColumn(
       ms.field(),
       casacore::MSField::columnName(casacore::MSFieldEnums::REFERENCE_DIR));
-  preapplied_beam_dir = referenceDirColumn(0);
+  preapplied_beam_direction_ = referenceDirColumn(0);
 
   // Read beam keywords of input datacolumn
   // NOTE: it is somewhat confusing that "LOFAR" is explicitly mentioned
   // in the keyword names. The keywords, however, naturally extend to the
   // OSKAR telescope as well.
-  casacore::ArrayColumn<std::complex<float>> dataCol(ms, data_column_name);
-  if (dataCol.keywordSet().isDefined("LOFAR_APPLIED_BEAM_MODE")) {
-    correction_mode = ParseCorrectionMode(
-        dataCol.keywordSet().asString("LOFAR_APPLIED_BEAM_MODE"));
-    switch (correction_mode) {
-      case CorrectionMode::kNone:
+  casacore::ArrayColumn<std::complex<float>> data_column(
+      ms, GetOptions().data_column_name);
+  if (data_column.keywordSet().isDefined("LOFAR_APPLIED_BEAM_MODE")) {
+    preapplied_beam_mode_ = ParseBeamMode(
+        data_column.keywordSet().asString("LOFAR_APPLIED_BEAM_MODE"));
+    switch (preapplied_beam_mode_) {
+      case BeamMode::kNone:
         break;
-      case CorrectionMode::kElement:
-      case CorrectionMode::kArrayFactor:
-      case CorrectionMode::kFull:
+      case BeamMode::kElement:
+      case BeamMode::kArrayFactor:
+      case BeamMode::kFull:
         casacore::String error;
         casacore::MeasureHolder mHolder;
-        if (!mHolder.fromRecord(error, dataCol.keywordSet().asRecord(
+        if (!mHolder.fromRecord(error, data_column.keywordSet().asRecord(
                                            "LOFAR_APPLIED_BEAM_DIR"))) {
           throw std::runtime_error(
               "Error while reading LOFAR_APPLIED_BEAM_DIR keyword: " + error);
         }
-        preapplied_beam_dir = mHolder.asMDirection();
+        preapplied_beam_direction_ = mHolder.asMDirection();
         break;
     }
   } else {
-    correction_mode = CorrectionMode::kNone;
+    preapplied_beam_mode_ = BeamMode::kNone;
   }
 }
+
 }  // namespace telescope
 }  // namespace everybeam

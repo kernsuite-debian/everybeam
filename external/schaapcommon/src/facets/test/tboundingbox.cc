@@ -3,7 +3,8 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "boundingbox.h"
+#include "facets/boundingbox.h"
+
 #include "tfacet.h"
 
 #include <aocommon/io/serialistream.h>
@@ -56,8 +57,7 @@ BOOST_AUTO_TEST_CASE(bounding_box_no_alignment) {
   BOOST_CHECK_EQUAL(box.Max(), PixelPosition(4, 5));
   BOOST_CHECK_EQUAL(box.Width(), 5);
   BOOST_CHECK_EQUAL(box.Height(), 25);
-  BOOST_CHECK_EQUAL(box.Centre(),
-                    PixelPosition(1, -7));  // Centre is rounded towards 0.
+  BOOST_CHECK_EQUAL(box.Centre(), PixelPosition(1, -7));  // Centre is rounded towards 0.
 }
 
 BOOST_AUTO_TEST_CASE(bounding_box_aligned) {

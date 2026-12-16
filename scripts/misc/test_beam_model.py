@@ -2,10 +2,10 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import lobes
-from scipy.io import loadmat
-import numpy as np
 import h5py
+import lobes
+import numpy as np
+from scipy.io import loadmat
 
 simdata = loadmat("LBA_CS302_fine")
 

@@ -17,9 +17,8 @@ namespace fitters {
 namespace {
 constexpr double kDefaultReferenceFrequency = 150.0e6;
 
-double ComputeReferenceFrequency(
-    const std::vector<double>& frequencies,
-    const std::vector<SpectralFitter::NumT>& weights) {
+double ComputeReferenceFrequency(const std::vector<double>& frequencies,
+                                 const std::vector<SpectralFitter::NumT>& weights) {
   SpectralFitter::NumT weight_sum = 0.0;
   double reference_frequency = 0.0;
   for (size_t i = 0; i != frequencies.size(); ++i) {
@@ -37,8 +36,7 @@ double ComputeReferenceFrequency(
 }  // namespace
 
 SpectralFitter::SpectralFitter(SpectralFittingMode mode, size_t n_terms,
-                               std::vector<double> frequencies,
-                               std::vector<NumT> weights)
+                               std::vector<double> frequencies, std::vector<NumT> weights)
     : mode_(mode),
       n_terms_(n_terms),
       frequencies_(std::move(frequencies)),
@@ -46,8 +44,10 @@ SpectralFitter::SpectralFitter(SpectralFittingMode mode, size_t n_terms,
       reference_frequency_(ComputeReferenceFrequency(frequencies_, weights_)),
       forced_terms_() {
   if (frequencies_.size() != weights_.size()) {
-    throw std::invalid_argument(
-        "SpectralFitter: Frequency count does not match weight count.");
+    throw std::invalid_argument("SpectralFitter: Frequency count does not match weight count.");
+  }
+  if (mode == SpectralFittingMode::kRotationMeasure) {
+    rm_fitter_ = RmFitter(frequencies_, weights_);
   }
 }
 
@@ -66,11 +66,12 @@ void SpectralFitter::SetForcedTerms(std::vector<aocommon::Image>&& terms) {
   forced_terms_ = std::move(terms);
 }
 
-void SpectralFitter::Fit(std::vector<NumT>& terms, const NumT* values, size_t x,
-                         size_t y) const {
+void SpectralFitter::Fit(std::vector<NumT>& terms, const NumT* values, size_t x, size_t y) const {
   switch (mode_) {
     default:
     case SpectralFittingMode::kNoFitting:
+    case SpectralFittingMode::kRotationMeasure:  // only works via multi pol
+                                                 // function
       break;
 
     case SpectralFittingMode::kPolynomial: {
@@ -78,8 +79,7 @@ void SpectralFitter::Fit(std::vector<NumT>& terms, const NumT* values, size_t x,
       const double reference = ReferenceFrequency();
       for (size_t i = 0; i != frequencies_.size(); ++i) {
         if (weights_[i] > 0.0) {
-          fitter.AddDataPoint(frequencies_[i] / reference - 1.0, values[i],
-                              weights_[i]);
+          fitter.AddDataPoint(frequencies_[i] / reference - 1.0, values[i], weights_[i]);
         }
       }
 
@@ -104,9 +104,8 @@ void SpectralFitter::Fit(std::vector<NumT>& terms, const NumT* values, size_t x,
   }
 }
 
-void SpectralFitter::ForcedFit(std::vector<NumT>& terms,
-                               const SpectralFitter::NumT* values, size_t x,
-                               size_t y) const {
+void SpectralFitter::ForcedFit(std::vector<NumT>& terms, const SpectralFitter::NumT* values,
+                               size_t x, size_t y) const {
   terms.resize(n_terms_);
   // We need to find alpha such that
   // y[i] = A f(x[i], terms), with f the shape.
@@ -128,8 +127,7 @@ void SpectralFitter::ForcedFit(std::vector<NumT>& terms,
   float divisor = 0.0;
   for (size_t i = 0; i != frequencies_.size(); ++i) {
     const float w = weights_[i];
-    const float f = NonLinearPowerLawFitter::Evaluate(frequencies_[i], terms,
-                                                      ReferenceFrequency());
+    const float f = NonLinearPowerLawFitter::Evaluate(frequencies_[i], terms, ReferenceFrequency());
     if (w > 0.0) {
       numerator += w * values[i];
       divisor += w * f;
@@ -138,27 +136,26 @@ void SpectralFitter::ForcedFit(std::vector<NumT>& terms,
   terms[0] = numerator / divisor;
 }
 
-void SpectralFitter::Evaluate(NumT* values,
-                              const std::vector<NumT>& terms) const {
+void SpectralFitter::Evaluate(NumT* values, const std::vector<NumT>& terms) const {
   switch (mode_) {
     default:
     case SpectralFittingMode::kNoFitting:
-    case SpectralFittingMode::kForcedTerms:
       break;
 
     case SpectralFittingMode::kPolynomial: {
       const double reference = ReferenceFrequency();
       for (size_t i = 0; i != frequencies_.size(); ++i) {
-        values[i] = PolynomialFitter::Evaluate(
-            frequencies_[i] / reference - 1.0, terms);
+        values[i] = PolynomialFitter::Evaluate(frequencies_[i] / reference - 1.0, terms);
       }
     } break;
 
-    case SpectralFittingMode::kLogPolynomial: {
+    // Both logarithmic polynomial and forced-spectra fitting use the
+    // same basis functions, i.e. terms have the same meaning.
+    case SpectralFittingMode::kLogPolynomial:
+    case SpectralFittingMode::kForcedTerms: {
       const double reference = ReferenceFrequency();
       for (size_t i = 0; i != frequencies_.size(); ++i) {
-        values[i] = NonLinearPowerLawFitter::Evaluate(frequencies_[i], terms,
-                                                      reference);
+        values[i] = NonLinearPowerLawFitter::Evaluate(frequencies_[i], terms, reference);
       }
     } break;
   }
@@ -175,12 +172,10 @@ SpectralFitter::NumT SpectralFitter::Evaluate(const std::vector<NumT>& terms,
           "without fitting");
 
     case SpectralFittingMode::kPolynomial:
-      return PolynomialFitter::Evaluate(frequency / ReferenceFrequency() - 1.0,
-                                        terms);
+      return PolynomialFitter::Evaluate(frequency / ReferenceFrequency() - 1.0, terms);
 
     case SpectralFittingMode::kLogPolynomial:
-      return NonLinearPowerLawFitter::Evaluate(frequency, terms,
-                                               ReferenceFrequency());
+      return NonLinearPowerLawFitter::Evaluate(frequency, terms, ReferenceFrequency());
   }
 }
 

@@ -64,9 +64,9 @@ def main(npixels):
         settings["beam_pattern/beam_image/size"] = npixels
         settings["beam_pattern/station_outputs/fits_image/amp"] = True
         settings["beam_pattern/station_outputs/fits_image/phase"] = True
-        settings[
-            "beam_pattern/station_outputs/fits_image/auto_power_real"
-        ] = False
+        settings["beam_pattern/station_outputs/fits_image/auto_power_real"] = (
+            False
+        )
 
         # Run the app with the settings file.
         subprocess.call([app2, settings_path])

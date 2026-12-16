@@ -61,17 +61,13 @@ void CheckResponses(const ElementResponse& element_response,
       element_response.Response(kFrequency, kWrongTheta, kWrongPhi);
   BOOST_TEST(mock.response_without_id_count_ == 1);
   BOOST_TEST(mock.response_with_id_count_ == 0);
-  BOOST_CHECK_EQUAL_COLLECTIONS(response_without_id.Data(),
-                                response_without_id.Data() + 4,
-                                kResponse.Data(), kResponse.Data() + 4);
+  BOOST_CHECK_EQUAL(response_without_id, kResponse);
 
   const aocommon::MC2x2 response_with_id =
       element_response.Response(kElementId, kFrequency, kWrongTheta, kWrongPhi);
   BOOST_TEST(mock.response_without_id_count_ == 1);
   BOOST_TEST(mock.response_with_id_count_ == 1);
-  BOOST_CHECK_EQUAL_COLLECTIONS(response_with_id.Data(),
-                                response_with_id.Data() + 4, kResponse.Data(),
-                                kResponse.Data() + 4);
+  BOOST_CHECK_EQUAL(response_with_id, kResponse);
 }
 
 }  // namespace

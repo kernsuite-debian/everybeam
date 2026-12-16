@@ -1,0 +1,7 @@
+name: xtensor-blas
+channels:
+- conda-forge
+dependencies:
+- cmake
+- xtensor>=0.27.0,<0.28
+- doctest

@@ -10,7 +10,7 @@
 #include <string>
 #include <tuple>
 
-#include <xtensor/xtensor.hpp>
+#include <xtensor/containers/xtensor.hpp>
 
 #include "elementresponse.h"
 
@@ -19,8 +19,7 @@ namespace everybeam {
 /**
  * Computes the response using spherical harmonic coefficients.
  */
-class [[gnu::visibility("default")]] SphericalHarmonicsResponse
-    : public ElementResponse {
+class SphericalHarmonicsResponse : public ElementResponse {
  public:
   using Coefficients = xt::xtensor<std::complex<double>, 4>;
   using Frequencies = xt::xtensor<double, 1>;
@@ -75,8 +74,8 @@ class [[gnu::visibility("default")]] SphericalHarmonicsResponse
    * @throw std::runtime_error If an element id is required, since this class
    * loaded coefficients for all elements in the constructor.
    */
-  aocommon::MC2x2 Response(double frequency, double theta, double phi)
-      const override;
+  aocommon::MC2x2 Response(double frequency, double theta,
+                           double phi) const override;
 
   /**
    * @brief Implementation of the Response overload with element id.
@@ -93,8 +92,8 @@ class [[gnu::visibility("default")]] SphericalHarmonicsResponse
    *
    * @param direction Direction of interest (ITRF, m)
    */
-  std::shared_ptr<ElementResponse> FixateDirection(const vector3r_t& direction)
-      const final override;
+  std::shared_ptr<ElementResponse> FixateDirection(
+      const vector3r_t& direction) const final override;
 
  private:
   /**

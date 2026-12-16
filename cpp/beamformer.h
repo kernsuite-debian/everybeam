@@ -7,6 +7,7 @@
 #include <complex>
 #include <vector>
 #include <mutex>
+#include <span>
 
 #include <aocommon/uvector.h>
 
@@ -21,10 +22,8 @@ namespace everybeam {
  * factor.
  *
  */
-class BeamFormer : public Antenna {
+class EVERYBEAM_VISIBLE BeamFormer : public Antenna {
  public:
-  typedef std::shared_ptr<BeamFormer> Ptr;
-
   /**
    * @brief Construct a new BeamFormer object
    *
@@ -32,7 +31,7 @@ class BeamFormer : public Antenna {
   BeamFormer()
       : Antenna(),
         local_phase_reference_position_(
-            TransformToLocalPosition(phase_reference_position_)) {}
+            TransformToLocalPosition(GetPhaseReferencePosition())) {}
 
   /**
    * @brief Construct a new BeamFormer object.
@@ -41,29 +40,27 @@ class BeamFormer : public Antenna {
    * @param fixate_direction If true, create a fixed direction ElementResponse
    *        object using ElementResponse::FixateDirection().
    */
-  BeamFormer(const CoordinateSystem& coordinate_system,
+  BeamFormer(const StationCoordinateSystem& coordinate_system,
              bool fixate_direction = false)
       : Antenna(coordinate_system),
         local_phase_reference_position_(
-            TransformToLocalPosition(phase_reference_position_)),
+            TransformToLocalPosition(GetPhaseReferencePosition())),
         fixate_direction_(fixate_direction) {}
 
   /**
    * @brief Construct a new BeamFormer object given a coordinate system and a
    * phase reference position
    */
-  BeamFormer(CoordinateSystem coordinate_system,
+  BeamFormer(StationCoordinateSystem coordinate_system,
              const vector3r_t& phase_reference_position)
       : Antenna(coordinate_system, phase_reference_position),
         local_phase_reference_position_(
-            TransformToLocalPosition(phase_reference_position_)) {}
+            TransformToLocalPosition(GetPhaseReferencePosition())) {}
 
   BeamFormer(const vector3r_t& phase_reference_position)
       : Antenna(phase_reference_position),
         local_phase_reference_position_(
-            TransformToLocalPosition(phase_reference_position_)) {}
-
-  std::shared_ptr<Antenna> Clone() const override;
+            TransformToLocalPosition(GetPhaseReferencePosition())) {}
 
   /**
    * @brief Add an antenna to the antennas_ array.
@@ -71,29 +68,17 @@ class BeamFormer : public Antenna {
    * @param antenna
    */
   void AddAntenna(std::shared_ptr<Antenna> antenna) {
-    antennas_.push_back(antenna);
+    antennas_.push_back(std::move(antenna));
     delta_phase_reference_positions_.push_back(
-        antennas_.back()->phase_reference_position_ -
+        antennas_.back()->GetPhaseReferencePosition() -
         local_phase_reference_position_);
   }
 
-  /**
-   * @brief Extracts an antenna from the beamformer
-   *
-   * @param antenna_index index of antenna to extact
-   * @returns pointer to a copy of antenna with index antenna_index
-   *
-   * The antenna is extracted such that it can be used stand-alone,
-   * independent of the beamformer. The coordinate system of the extracted
-   * antenna is transformed from internal representation to external
-   * representation by application of the beamformer coordinate system to
-   * the antenna coordinate system.
-   *
-   * The returned antenna can be either an Element or a BeamFormer.
-   *
-   * The beamformer itself remains unchanged.
-   */
-  std::shared_ptr<Antenna> ExtractAntenna(size_t antenna_index) const;
+  /** @return size_t The number of antennas added to the BeamFormer. */
+  size_t GetNrAntennas() const { return antennas_.size(); }
+
+  /** @return A reference to antenna at the given index. */
+  const Antenna& GetAntenna(size_t index) const { return *antennas_[index]; }
 
   /**
    * @brief Compute the geometric response given the the phase reference
@@ -107,8 +92,8 @@ class BeamFormer : public Antenna {
    * @return The geometry response for each position.
    */
   static aocommon::UVector<std::complex<double>> ComputeGeometricResponse(
-      const std::vector<vector3r_t>& phase_reference_positions,
-      const vector3r_t& direction);
+      const std::span<const vector3r_t>& phase_reference_positions,
+      const std::span<const vector3r_t>& direction);
 
  protected:
   /**
@@ -116,23 +101,18 @@ class BeamFormer : public Antenna {
    * @param direction Direction of arrival (ITRF, m)
    * @return (Jones) matrix of response
    */
-  aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                real_t time, real_t freq,
-                                const vector3r_t& direction,
-                                const Options& options) const override;
+  void LocalResponse(aocommon::MC2x2* result,
+                     const ElementResponse& element_response, double time,
+                     const std::span<const double>& freqs,
+                     const vector3r_t& direction,
+                     const Options& options) const override;
 
   // Compute the local ArrayFactor, with ArrayFactor a vectorial
   // "representation" of a diagonal Jones matrix
-  aocommon::MC2x2Diag LocalArrayFactor(real_t time, real_t freq,
-                                       const vector3r_t& direction,
-                                       const Options& options) const override;
-
-  const vector3r_t
-      local_phase_reference_position_;  // in coordinate system of Antenna
-
-  // List of antennas in BeamFormer
-  std::vector<std::shared_ptr<Antenna>> antennas_;
-  std::vector<vector3r_t> delta_phase_reference_positions_;
+  void LocalArrayFactor(aocommon::MC2x2Diag* result, double time,
+                        const std::span<const double>& freqs,
+                        const vector3r_t& direction,
+                        const Options& options) const override;
 
  private:
   /**
@@ -146,12 +126,19 @@ class BeamFormer : public Antenna {
    * \c ComputeGeometricResponse , this difference vector should be computed as:
    * direction = pointing_freq * pointing_dir - interest_freq * interest_dir
    *
-   * @param direction Direction of interest (ITRF)
-   * @return std::vector<aocommon::MC2x2Diag> Weight matrix per antenna inside
-   * the beamformer
+   * @param [in,out] result Storage for n_antennas_ * pointings.size()
+   * containing weight matrix per antenna inside the beamformer on output.
+   * @param pointing Directions of interest (ITRF)
    */
-  std::vector<aocommon::MC2x2Diag> ComputeWeightedResponses(
-      const vector3r_t& direction) const;
+  void ComputeWeightedResponses(
+      aocommon::MC2x2Diag* result,
+      const std::span<const vector3r_t>& pointings) const;
+
+  // Position in the coordinate system of the base Antenna object.
+  const vector3r_t local_phase_reference_position_;
+
+  std::vector<std::shared_ptr<Antenna>> antennas_;
+  std::vector<vector3r_t> delta_phase_reference_positions_;
 
   bool fixate_direction_ = false;
 };

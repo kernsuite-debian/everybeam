@@ -11,11 +11,13 @@
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 #include <casacore/tables/Tables/ScalarColumn.h>
 
-#include <xtensor/xadapt.hpp>
+#include <xtensor/containers/xadapt.hpp>
 
 #include <aocommon/matrix2x2.h>
-#include <aocommon/parallelfor.h>
 #include <aocommon/system.h>
+
+#include <schaapcommon/threading/staticfor.h>
+#include <schaapcommon/threading/threadpool.h>
 
 #include "../cpp/msreadutils.h"
 #include "../cpp/options.h"
@@ -24,7 +26,7 @@
 #include "beam-helper.h"
 
 void calculateStationBeams(
-    std::vector<std::shared_ptr<everybeam::Station>>& stations,
+    const std::vector<std::unique_ptr<everybeam::Station>>& stations,
     std::vector<everybeam::vector3r_t>& itrfDirections,
     everybeam::vector3r_t stationDirection, everybeam::vector3r_t tileDirection,
     unsigned int subgrid_size, std::vector<std::complex<float>>& buffer,
@@ -32,21 +34,30 @@ void calculateStationBeams(
   const size_t n_stations = stations.size();
   const std::array<size_t, 4> shape{n_stations, subgrid_size, subgrid_size, 4};
   auto data = xt::adapt(buffer, shape);
-  aocommon::ParallelFor<size_t> loop(aocommon::system::ProcessorCount());
-  loop.Run(0, stations.size(), [&, subgrid_size, n_stations](size_t s) {
-    for (unsigned y = 0; y < subgrid_size; y++) {
-      for (unsigned x = 0; x < subgrid_size; x++) {
-        auto direction = itrfDirections[y * subgrid_size + x];
-        auto freq_beamformer = frequency;
-        aocommon::MC2x2 gainMatrix =
-            stations[s]->Response(time, frequency, direction, freq_beamformer,
-                                  stationDirection, tileDirection);
+  const everybeam::vector3r_t ncp = everybeam::Station::Ncp(time);
 
-        std::complex<float>* antBufferPtr = &data(s, y, x, 0);
-        gainMatrix.AssignTo(antBufferPtr);
-      }
-    }
-  });
+  schaapcommon::ThreadPool::GetInstance().SetNThreads(
+      aocommon::system::ProcessorCount());
+  schaapcommon::StaticFor<size_t> loop;
+  loop.Run(
+      0, stations.size(),
+      [&, subgrid_size, n_stations](size_t start_station, size_t end_station) {
+        for (size_t s = start_station; s < end_station; ++s) {
+          for (unsigned y = 0; y < subgrid_size; y++) {
+            for (unsigned x = 0; x < subgrid_size; x++) {
+              auto direction = itrfDirections[y * subgrid_size + x];
+              auto freq_beamformer = frequency;
+              aocommon::MC2x2 gainMatrix;
+              stations[s]->Response(&gainMatrix, time, std::span(&frequency, 1),
+                                    direction, std::span(&freq_beamformer, 1),
+                                    stationDirection, tileDirection, true, ncp);
+
+              std::complex<float>* antBufferPtr = &data(s, y, x, 0);
+              gainMatrix.AssignTo(antBufferPtr);
+            }
+          }
+        }
+      });
 }
 
 void run(everybeam::ElementResponseModel elementResponseModel, double frequency,
@@ -84,11 +95,10 @@ void run(everybeam::ElementResponseModel elementResponseModel, double frequency,
   double currentTime = timeColumn(nr_timesteps / 2);
 
   // Read stations
-  std::vector<std::shared_ptr<everybeam::Station>> stations;
-  stations.resize(nr_stations);
   everybeam::Options options;
   options.element_response_model = elementResponseModel;
-  everybeam::ReadAllStations(ms, stations.begin(), options);
+  const std::vector<std::unique_ptr<everybeam::Station>> stations =
+      everybeam::ReadAllStations(ms, options);
 
   // Imaging parameters
   float image_size = 0.5;    // in radians

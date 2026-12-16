@@ -3,8 +3,9 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "ds9facetfile.h"
-#include "facet.h"
+#include "facets/ds9facetfile.h"
+#include "facets/facet.h"
+
 #include "tfacet.h"
 
 using schaapcommon::facets::Coord;
@@ -14,29 +15,28 @@ using schaapcommon::facets::Facet;
 BOOST_AUTO_TEST_SUITE(tds9facetfile)
 
 BOOST_AUTO_TEST_CASE(direction_comment) {
-  std::string dir = DS9FacetFile::ParseDirectionLabel(
-      DS9FacetFile::TokenType::kComment, "text=CygA, color=green");
+  std::string dir = DS9FacetFile::ParseDirectionLabel(DS9FacetFile::TokenType::kComment,
+                                                      "text=CygA, color=green");
 
   BOOST_CHECK_EQUAL(dir, "CygA");
 }
 
 BOOST_AUTO_TEST_CASE(direction_comment_reversed) {
-  std::string dir = DS9FacetFile::ParseDirectionLabel(
-      DS9FacetFile::TokenType::kComment, "color=green, text=CygA");
+  std::string dir = DS9FacetFile::ParseDirectionLabel(DS9FacetFile::TokenType::kComment,
+                                                      "color=green, text=CygA");
 
   BOOST_CHECK_EQUAL(dir, "CygA");
 }
 
 BOOST_AUTO_TEST_CASE(direction_empty) {
-  std::string dir = DS9FacetFile::ParseDirectionLabel(
-      DS9FacetFile::TokenType::kComment, "some other comment");
+  std::string dir =
+      DS9FacetFile::ParseDirectionLabel(DS9FacetFile::TokenType::kComment, "some other comment");
 
   BOOST_CHECK(dir.empty());
 }
 
 BOOST_AUTO_TEST_CASE(direction_wrong_type) {
-  std::string dir = DS9FacetFile::ParseDirectionLabel(
-      DS9FacetFile::TokenType::kWord, "text=CygA");
+  std::string dir = DS9FacetFile::ParseDirectionLabel(DS9FacetFile::TokenType::kWord, "text=CygA");
 
   BOOST_CHECK(dir.empty());
 }
@@ -54,20 +54,18 @@ BOOST_AUTO_TEST_CASE(read_from_file) {
   data.phase_centre = kPhaseCentre;
 
   std::vector<Facet> facets_out = facet_file.Read(data);
-  std::vector<std::shared_ptr<Facet>> facets_shared =
-      facet_file_shared.ReadShared(data);
+  std::vector<std::shared_ptr<Facet>> facets_shared = facet_file_shared.ReadShared(data);
 
   BOOST_CHECK_EQUAL(facets_out.size(), 4);
   BOOST_CHECK_EQUAL(facets_shared.size(), 4);
 
   // Text labels
-  const std::array<std::string, 4> kDirectionLabels{"CygA", "CygAO", "CygTJ",
-                                                    ""};
+  const std::array<std::string, 4> kDirectionLabels{"CygA", "CygAO", "CygTJ", ""};
   // 'point' values from foursources.reg, converted to radians.
-  const std::array<double, 4> kFacetRa{
-      23.0 * M_PI / 180.0, 23.10 * M_PI / 180.0, 22.92 * M_PI / 180.0};
-  const std::array<double, 4> kFacetDec{
-      31.5 * M_PI / 180.0, 33.6 * M_PI / 180.0, 31.87 * M_PI / 180.0};
+  const std::array<double, 4> kFacetRa{23.0 * M_PI / 180.0, 23.10 * M_PI / 180.0,
+                                       22.92 * M_PI / 180.0};
+  const std::array<double, 4> kFacetDec{31.5 * M_PI / 180.0, 33.6 * M_PI / 180.0,
+                                        31.87 * M_PI / 180.0};
 
   // Expected bounding box values for the facets.
   const std::array<int, 4> bbox_xmin = {377, 364, 128, 160};
@@ -77,6 +75,7 @@ BOOST_AUTO_TEST_CASE(read_from_file) {
 
   for (size_t idx = 0; idx < facets_out.size(); ++idx) {
     BOOST_CHECK_EQUAL(facets_out[idx].DirectionLabel(), kDirectionLabels[idx]);
+    BOOST_CHECK_EQUAL(facets_shared[idx]->DirectionLabel(), kDirectionLabels[idx]);
     if (idx < 3) {
       BOOST_CHECK_CLOSE(facets_out[idx].RA(), kFacetRa[idx], 1.0e-6);
       BOOST_CHECK_CLOSE(facets_out[idx].Dec(), kFacetDec[idx], 1.0e-6);
@@ -84,8 +83,7 @@ BOOST_AUTO_TEST_CASE(read_from_file) {
       BOOST_CHECK_CLOSE(facets_shared[idx]->Dec(), kFacetDec[idx], 1.0e-6);
     }
 
-    const schaapcommon::facets::BoundingBox box =
-        facets_out[idx].GetUntrimmedBoundingBox();
+    const schaapcommon::facets::BoundingBox box = facets_out[idx].GetUntrimmedBoundingBox();
     const schaapcommon::facets::BoundingBox box_shared =
         facets_shared[idx]->GetUntrimmedBoundingBox();
 
@@ -101,8 +99,7 @@ BOOST_AUTO_TEST_CASE(read_from_file) {
 }
 
 BOOST_AUTO_TEST_CASE(file_does_not_exist) {
-  BOOST_CHECK_THROW(DS9FacetFile facet_file("does-not-exist.reg"),
-                    std::runtime_error);
+  BOOST_CHECK_THROW(DS9FacetFile facet_file("does-not-exist.reg"), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(count) {

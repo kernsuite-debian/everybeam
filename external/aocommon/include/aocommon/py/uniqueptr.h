@@ -24,8 +24,7 @@ class PyUniquePointer {
 
   /// Constructor. Forwards all arguments to T's constructor.
   template <typename... Args>
-  PyUniquePointer(Args&&... args)
-      : pointer_(std::make_unique<T>(std::forward<Args>(args)...)) {}
+  PyUniquePointer(Args&&... args) : pointer_(std::make_unique<T>(std::forward<Args>(args)...)) {}
 
   PyUniquePointer(const PyUniquePointer&) = delete;
   PyUniquePointer& operator=(const PyUniquePointer&) = delete;
@@ -34,28 +33,28 @@ class PyUniquePointer {
 
   /// @return A reference to the wrapped object.
   /// @throw std::runtime_error If the PyUniquePointer holds a null pointer.
-  [[nodiscard]] T& operator*() {
+  T& operator*() {
     CheckPointer();
     return *pointer_;
   }
 
   /// @return A const reference to the wrapped object.
   /// @throw std::runtime_error If the PyUniquePointer holds a null pointer.
-  [[nodiscard]] const T& operator*() const {
+  const T& operator*() const {
     CheckPointer();
     return *pointer_;
   }
 
   /// @return A pointer to the wrapped object.
   /// @throw std::runtime_error If the PyUniquePointer holds a null pointer.
-  [[nodiscard]] T* operator->() {
+  T* operator->() {
     CheckPointer();
     return pointer_.get();
   }
 
   /// @return A const pointer to the wrapped object.
   /// @throw std::runtime_error If the PyUniquePointer holds a null pointer.
-  [[nodiscard]] const T* operator->() const {
+  const T* operator->() const {
     CheckPointer();
     return pointer_.get();
   }

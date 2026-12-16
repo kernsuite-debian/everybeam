@@ -8,6 +8,7 @@ namespace py = pybind11;
 void InitElementResponse(py::module&);
 void init_load(py::module&);
 void init_lobes(py::module&);
+void InitStationNode(py::module&);
 void init_telescope(py::module&);
 void init_utils(py::module&);
 
@@ -19,9 +20,10 @@ PYBIND11_MODULE(everybeam, m) {
   // ElementResponseModel for Options.
   InitElementResponse(m);
   // init_utils must come before init_load, since init_load uses
-  // BeamNormalisationMode.
+  // BeamMode and BeamNormalisationMode.
   init_utils(m);
   init_load(m);
+  InitStationNode(m);
   init_telescope(m);
   init_lobes(m);
 }

@@ -7,7 +7,7 @@
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
-#include <xtensor/xarray.hpp>
+#include <xtensor/containers/xarray.hpp>
 
 #include "config.h"
 

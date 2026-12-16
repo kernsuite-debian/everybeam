@@ -99,10 +99,8 @@ aocommon::MC2x2 HamakerElementResponse::Response(double freq, double theta,
     const double caz = std::cos(angle);
     const double saz = std::sin(angle);
 
-    response[0] += caz * P.first;
-    response[1] += -saz * P.second;
-    response[2] += saz * P.first;
-    response[3] += caz * P.second;
+    response += aocommon::MC2x2(caz * P.first, -saz * P.second, saz * P.first,
+                                caz * P.second);
 
     // Update sign and kappa.
     sign = -sign;

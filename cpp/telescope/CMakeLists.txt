@@ -4,6 +4,7 @@
 # TODO: probably, we only need/want to expose the telescope.h header
 install(
   FILES dish.h
+        dsa110.h
         lofar.h
         mwa.h
         lofar.h
