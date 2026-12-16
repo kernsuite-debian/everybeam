@@ -3,5 +3,18 @@
 %:
 	dh $@ --buildsystem=cmake
 
+# PORTABLE: no -march=native. Python3_LIBRARY_DIR: Debian's Python only
+# searches dist-packages. FETCHCONTENT_SOURCE_DIR_*: the xtensor versions and
+# the ska-sdp-func commit upstream pins are bundled in the orig (Launchpad
+# builds offline). Upstream compiles its ska-sdp-func copy into EveryBeam as
+# an OBJECT library; FetchContent skips PATCH_COMMAND for a local source dir,
+# so make the same one-line change on a copy in debian/ska-sdp-func-object.
 override_dh_auto_configure:
-	dh_auto_configure -- -DBUILD_WITH_PYTHON=ON
+	cp -a external/ska-sdp-func debian/ska-sdp-func-object
+	sed -i 's/add_library(\$${PROJECT_NAME} /add_library($${PROJECT_NAME} OBJECT /' debian/ska-sdp-func-object/CMakeLists.txt
+	grep -q 'add_library($${PROJECT_NAME} OBJECT' debian/ska-sdp-func-object/CMakeLists.txt
+	dh_auto_configure -- -DBUILD_WITH_PYTHON=ON -DPORTABLE=ON \
+		-DGIT_SUBMODULE=OFF \
+		-DPython3_LIBRARY_DIR=lib/python3/dist-packages \
+		-DFETCHCONTENT_SOURCE_DIR_SKA_SDP_FUNC=$(CURDIR)/debian/ska-sdp-func-object \
+		$(foreach l,xtl xtensor xtensor-blas xtensor-fftw,-DFETCHCONTENT_SOURCE_DIR_$(shell echo $(l) | tr a-z A-Z)=$(CURDIR)/external/xtensor-stack/$(l))

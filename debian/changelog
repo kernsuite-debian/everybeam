@@ -1,3 +1,15 @@
+everybeam (0.9.1-1kern1) resolute; urgency=medium
+
+  [ Athanaseus Javas Ramaila ]
+  * New upstream release.
+  * Build for resolute.
+  * Bundle the submodules and the xtensor and ska-sdp-func versions
+    upstream pins.
+  * Build portable binaries; install the Python module into dist-packages.
+  * Trim Build-Depends; drop unused patches.
+
+ -- KERN packaging <packaging@kernsuite.info>  Wed, 16 Dec 2026 11:33:21 +0200
+
 everybeam (0.5.3-1kern1) jammy; urgency=medium
 
   [ Athanasues Javas Ramaila ]
