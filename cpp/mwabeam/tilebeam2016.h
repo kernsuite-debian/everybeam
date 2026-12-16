@@ -7,8 +7,11 @@
 #include <complex>
 #include <map>
 #include <set>
+#include <span>
 
 #include "beam2016implementation.h"
+
+#include <aocommon/matrix2x2.h>
 
 #include <casacore/measures/Measures/MEpoch.h>
 #include <casacore/measures/Measures/MPosition.h>
@@ -40,7 +43,17 @@ class TileBeam2016 : public Beam2016Implementation {
                      casacore::MDirection::Convert& j2000_to_hadecref,
                      casacore::MDirection::Convert& j2000_to_azelgeoref,
                      double arr_lattitude, double frequency,
-                     std::complex<double>* gain);
+                     aocommon::MC2x2& gain);
+
+  /**
+   * Same as above, but calculates for multiple frequencies at once.
+   */
+  void ArrayResponse(double ra, double dec,
+                     const casacore::MDirection::Ref& j2000_ref,
+                     casacore::MDirection::Convert& j2000_to_hadecref,
+                     casacore::MDirection::Convert& j2000_to_azelgeoref,
+                     double arr_lattitude, std::span<const double> frequencies,
+                     aocommon::MC2x2* gain);
 
   /**
    * @brief Compute MWA array response in given zenith/azimuth direction
@@ -50,13 +63,14 @@ class TileBeam2016 : public Beam2016Implementation {
    * @param frequency Frequency (Hz)
    * @param gain Gain matrix
    */
-  void ArrayResponse(double zenith_angle, double azimuth, double frequency,
-                     std::complex<double>* gain) {
-    // As yet, this conditional is effectively redundant
+  void ArrayResponse(double zenith_angle, double azimuth,
+                     std::span<const double> frequencies,
+                     aocommon::MC2x2* gains) {
+    // As yet, this conditional is redundant, see GetInterpolatedResponse().
     if (frequency_interpolation_)
-      GetInterpolatedResponse(azimuth, zenith_angle, frequency, gain);
+      GetInterpolatedResponse(azimuth, zenith_angle, frequencies, gains);
     else
-      GetTabulatedResponse(azimuth, zenith_angle, frequency, gain);
+      GetTabulatedResponse(azimuth, zenith_angle, frequencies, gains);
   }
 
  private:
@@ -64,19 +78,21 @@ class TileBeam2016 : public Beam2016Implementation {
 
   /**
    * Get the full Jones matrix response of the tile including the dipole
-   * reponse and array factor incorporating any mutual coupling effects
+   * response and array factor incorporating any mutual coupling effects
    * from the impedance matrix. freq in Hz.
    */
-  void GetTabulatedResponse(double az, double za, double freq,
-                            std::complex<double>* result);
+  void GetTabulatedResponse(double az, double za,
+                            std::span<const double> frequencies,
+                            aocommon::MC2x2* results);
 
   /**
    * Create a few tabulated responses and interpolated over these.
    */
-  void GetInterpolatedResponse(double az, double za, double freq,
-                               std::complex<double>* result) {
+  void GetInterpolatedResponse(double az, double za,
+                               std::span<const double> frequencies,
+                               aocommon::MC2x2* results) {
     // Not implemented yet: just call normal function
-    GetTabulatedResponse(az, za, freq, result);
+    GetTabulatedResponse(az, za, frequencies, results);
   }
 };
 }  // namespace mwabeam

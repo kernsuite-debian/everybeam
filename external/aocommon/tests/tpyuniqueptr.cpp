@@ -40,8 +40,7 @@ BOOST_AUTO_TEST_CASE(construct_from_value) {
   const PyUniquePointer<std::complex<float>> pypointer_one_value{42.0f};
   BOOST_TEST(*pypointer_one_value == std::complex<float>(42.0f, 0.0f));
 
-  const PyUniquePointer<std::complex<float>> pypointer_two_values{42.0f,
-                                                                  -43.0f};
+  const PyUniquePointer<std::complex<float>> pypointer_two_values{42.0f, -43.0f};
   BOOST_TEST(*pypointer_two_values == std::complex<float>(42.0f, -43.0f));
 }
 
@@ -52,7 +51,7 @@ BOOST_AUTO_TEST_CASE(take) {
 
   i = pypointer.take();
   BOOST_TEST(i.get() == i_raw);
-  BOOST_CHECK_THROW(pypointer.take(), std::runtime_error);
+  BOOST_CHECK_THROW((void)pypointer.take(), std::runtime_error);
   BOOST_CHECK_THROW((void)*pypointer, std::runtime_error);
   BOOST_CHECK_THROW((void)pypointer.operator->(), std::runtime_error);
 }

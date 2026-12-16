@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "soltab.h"
-#include "gridinterpolate.h"
 
 #include <algorithm>
 #include <array>
@@ -16,13 +15,14 @@
 
 #include <hdf5.h>
 
+#include "gridinterpolate.h"
+
 // using namespace std;
 namespace schaapcommon {
 namespace h5parm {
 
 namespace {
-std::vector<std::string> Tokenize(const std::string& str,
-                                  const std::string& delims) {
+std::vector<std::string> Tokenize(const std::string& str, const std::string& delims) {
   std::vector<std::string> tokens;
   std::string::size_type pos = 0;
   std::string::size_type pos0;
@@ -38,11 +38,51 @@ std::vector<std::string> Tokenize(const std::string& str,
 }
 }  // namespace
 
-SolTab::SolTab(H5::Group group, const std::string& type,
-               const std::vector<AxisInfo>& axes)
+std::vector<double> SelectAxisValues(std::vector<double>&& axis, double requested_start,
+                                     double requested_end, bool nearest, size_t& start_index) {
+  assert(!axis.empty());
+  assert(std::is_sorted(axis.cbegin(), axis.cend()));
+  assert(requested_start <= requested_end);
+  //  ReadAxes() already checked that the time axis is sorted.
+  std::vector<double>::const_iterator lower =
+      std::lower_bound(axis.cbegin(), axis.cend(), requested_start);
+  std::vector<double>::const_iterator upper;
+  if (nearest) {
+    upper = std::upper_bound(lower, axis.cend(), requested_end);
+    // move upper to nearest element
+    if (upper > axis.cbegin() && upper != axis.cend()) {
+      if (requested_end - *(upper - 1) < *upper - requested_end) {
+        --upper;
+      }
+    }
+    // move lower to the nearest element
+    if (lower > axis.cbegin()) {
+      if (lower == axis.cend() || requested_start - *(lower - 1) < *lower - requested_start) {
+        --lower;
+      }
+    }
+  } else {
+    upper = std::lower_bound(lower, axis.cend(), requested_end);
+    // lower may be larger than the requested value; if this case move lower
+    // one value back.
+    if (lower > axis.cbegin() && (lower == axis.cend() || *lower > requested_start)) {
+      --lower;
+    }
+  }
+  // upper must point to the element after the element that is nearest/bounded:
+  if (upper != axis.cend()) {
+    ++upper;
+  }
+  start_index = lower - axis.cbegin();
+  axis.assign(lower, upper);
+  assert(!axis.empty());
+  return std::move(axis);
+}
+
+SolTab::SolTab(H5::Group group, const std::string& type, const std::vector<AxisInfo>& axes)
     : H5::Group(group), type_(type), axes_(axes) {
-  H5::Attribute attr = createAttribute(
-      "TITLE", H5::StrType(H5::PredType::C_S1, type_.size()), H5::DataSpace());
+  H5::Attribute attr =
+      createAttribute("TITLE", H5::StrType(H5::PredType::C_S1, type_.size()), H5::DataSpace());
   attr.write(H5::StrType(H5::PredType::C_S1, type_.size()), type_);
   AddVersionStamp(*this);
 }
@@ -53,6 +93,9 @@ SolTab::SolTab(H5::Group& group) : H5::Group(group) {
     throw std::runtime_error("H5 attribute TITLE not found in " + GetName());
   }
   H5::Attribute typeattr = openAttribute("TITLE");
+  if (typeattr.getDataType().isVariableStr()) {
+    throw std::runtime_error("H5Parm attribute TITLE is a variable string, which is not supported");
+  }
   hsize_t typenamelen = typeattr.getDataType().getSize();
   std::vector<char> type_chars(typenamelen + 1, '\0');
   typeattr.read(typeattr.getDataType(), type_chars.data());
@@ -65,12 +108,12 @@ SolTab::~SolTab() = default;
 
 void SolTab::AddVersionStamp(H5::Group& node) {
   // Write an attribute with the h5parm version
-  H5::Attribute attr = node.createAttribute(
-      "h5parm_version", H5::StrType(H5::PredType::C_S1, 3), H5::DataSpace());
+  H5::Attribute attr =
+      node.createAttribute("h5parm_version", H5::StrType(H5::PredType::C_S1, 3), H5::DataSpace());
   attr.write(H5::StrType(H5::PredType::C_S1, 3), "1.0");
 }
 
-AxisInfo SolTab::GetAxis(unsigned int i) const { return axes_[i]; }
+AxisInfo SolTab::GetAxis(size_t i) const { return axes_[i]; }
 
 AxisInfo SolTab::GetAxis(const std::string& axis_name) const {
   for (const AxisInfo& axis_info : axes_) {
@@ -78,8 +121,7 @@ AxisInfo SolTab::GetAxis(const std::string& axis_name) const {
       return axis_info;
     }
   }
-  throw std::runtime_error("Axis " + axis_name + " does not exist in " +
-                           GetName());
+  throw std::runtime_error("Axis " + axis_name + " does not exist in " + GetName());
 }
 
 bool SolTab::HasAxis(const std::string& axis_name) const {
@@ -93,18 +135,16 @@ size_t SolTab::GetAxisIndex(const std::string& axis_name) const {
   for (size_t i = 0; i < axes_.size(); ++i) {
     if (axes_[i].name == axis_name) return i;
   }
-  throw std::runtime_error("Axis " + axis_name + " does not exist in " +
-                           GetName());
+  throw std::runtime_error("Axis " + axis_name + " does not exist in " + GetName());
 }
 
-void SolTab::SetValues(const std::vector<double>& vals,
-                       const std::vector<double>& weights,
+void SolTab::SetValues(const std::vector<double>& vals, const std::vector<double>& weights,
                        const std::string& history) {
   // Convert axes to comma separated string, fill dims
   size_t expectedsize = 1;
   std::string axesstr = axes_.front().name;
   std::vector<hsize_t> dims(axes_.size());
-  for (unsigned int i = 0; i < axes_.size(); ++i) {
+  for (size_t i = 0; i < axes_.size(); ++i) {
     dims[i] = axes_[i].size;
     expectedsize *= dims[i];
     if (i > 0) {
@@ -113,15 +153,13 @@ void SolTab::SetValues(const std::vector<double>& vals,
   }
 
   if (expectedsize != vals.size()) {
-    throw std::runtime_error(
-        "Values for H5Parm do not have the expected size: they have size " +
-        std::to_string(vals.size()) + ", expected is " +
-        std::to_string(expectedsize));
+    throw std::runtime_error("Values for H5Parm do not have the expected size: they have size " +
+                             std::to_string(vals.size()) + ", expected is " +
+                             std::to_string(expectedsize));
   }
 
   H5::DataSpace dataspace(dims.size(), dims.data(), nullptr);
-  H5::DataSet dataset =
-      createDataSet("val", H5::PredType::IEEE_F64LE, dataspace);
+  H5::DataSet dataset = createDataSet("val", H5::PredType::IEEE_F64LE, dataspace);
 
   dataset.write(vals.data(), H5::PredType::IEEE_F64LE);
 
@@ -142,10 +180,8 @@ void SolTab::SetValues(const std::vector<double>& vals,
 
     std::string historyline = std::string(timebuffer) + ": " + history;
 
-    H5::StrType historytype =
-        H5::StrType(H5::PredType::C_S1, historyline.size());
-    H5::Attribute attr =
-        dataset.createAttribute("HISTORY000", historytype, H5::DataSpace());
+    H5::StrType historytype = H5::StrType(H5::PredType::C_S1, historyline.size());
+    H5::Attribute attr = dataset.createAttribute("HISTORY000", historytype, H5::DataSpace());
     attr.write(historytype, historyline);
   }
 
@@ -158,8 +194,7 @@ void SolTab::SetValues(const std::vector<double>& vals,
   H5Tset_ebias(halffloat, 15);
   H5Tlock(halffloat);
   */
-  H5::DataSet weightset =
-      createDataSet("weight", H5::PredType::IEEE_F32LE, dataspace);
+  H5::DataSet weightset = createDataSet("weight", H5::PredType::IEEE_F32LE, dataspace);
 
   // If weights are empty, write ones everywhere
   std::vector<double> fullweights;
@@ -170,8 +205,7 @@ void SolTab::SetValues(const std::vector<double>& vals,
       throw std::runtime_error(
           "Values for H5Parm weights do not have the expected size: they have "
           "size " +
-          std::to_string(weights.size()) + ", expected is " +
-          std::to_string(vals.size()));
+          std::to_string(weights.size()) + ", expected is " + std::to_string(vals.size()));
     }
     // Copy weights so that they can be changed (to add flags)
     fullweights = weights;
@@ -186,24 +220,23 @@ void SolTab::SetValues(const std::vector<double>& vals,
 
   weightset.write(fullweights.data(), H5::PredType::IEEE_F64LE);
 
-  attr = weightset.createAttribute(
-      "AXES", H5::StrType(H5::PredType::C_S1, axesstr.size()), H5::DataSpace());
+  attr = weightset.createAttribute("AXES", H5::StrType(H5::PredType::C_S1, axesstr.size()),
+                                   H5::DataSpace());
   attr.write(H5::StrType(H5::PredType::C_S1, axesstr.size()), axesstr);
 }
 
-void SolTab::SetComplexValues(const std::vector<std::complex<double>>& vals,
-                              const std::vector<double>& weights,
-                              bool to_amplitudes, const std::string& history) {
-  // Convert values to real numbers by taking amplitude or argument
-  std::vector<double> realvals(vals.size());
+void SolTab::SetComplexValues(const std::vector<std::complex<double>>& values,
+                              const std::vector<double>& weights, bool to_amplitudes,
+                              const std::string& history) {
+  // Convert values to real numbers by taking amplitude or argument.
+  std::vector<double> real_values(values.size());
 
-  if (to_amplitudes) {
-    std::transform(vals.begin(), vals.end(), realvals.begin(), TakeAbs);
-  } else {  // Phase only
-    std::transform(vals.begin(), vals.end(), realvals.begin(), TakeArg);
-  }
+  std::transform(
+      values.begin(), values.end(), real_values.begin(),
+      to_amplitudes ? [](std::complex<double> value) { return std::abs(value); }
+                    : [](std::complex<double> value) { return std::arg(value); });
 
-  SetValues(realvals, weights, history);
+  SetValues(real_values, weights, history);
 }
 
 void SolTab::ReadAxes() {
@@ -218,8 +251,7 @@ void SolTab::ReadAxes() {
   try {
     axesattr = val.openAttribute("AXES");
   } catch (H5::AttributeIException& e) {
-    throw std::runtime_error("Values of SolTab " + GetName() +
-                             " has no AXES attribute");
+    throw std::runtime_error("Values of SolTab " + GetName() + " has no AXES attribute");
   }
 
   hsize_t axesstrlen = axesattr.getDataType().getSize();
@@ -227,23 +259,21 @@ void SolTab::ReadAxes() {
   axesattr.read(axesattr.getDataType(), axes_chars.data());
   std::vector<std::string> axesnames = Tokenize(axes_chars.data(), ",");
 
-  unsigned int ndims = axesnames.size();
+  const size_t ndims = axesnames.size();
 
   // Get number of dimensions and size of all dimensions
   H5::DataSpace ds = val.getSpace();
   if (ds.getSimpleExtentNdims() != int(ndims)) {
-    throw std::runtime_error(
-        "H5Parm is inconsistent: number of axes in data (" +
-        std::to_string(ds.getSimpleExtentNdims()) +
-        ") does not match number of axes in metadata (" +
-        std::to_string(int(ndims)) + ")");
+    throw std::runtime_error("H5Parm is inconsistent: number of axes in data (" +
+                             std::to_string(ds.getSimpleExtentNdims()) +
+                             ") does not match number of axes in metadata (" +
+                             std::to_string(int(ndims)) + ")");
   }
   std::vector<hsize_t> dims_out(ndims, 0);
   ds.getSimpleExtentDims(dims_out.data());
 
-  for (unsigned int i = 0; i < axesnames.size(); ++i) {
-    AxisInfo a{axesnames[i], static_cast<unsigned int>(dims_out[i])};
-    axes_.push_back(a);
+  for (size_t i = 0; i < axesnames.size(); ++i) {
+    axes_.push_back(AxisInfo{axesnames[i], dims_out[i]});
   }
 
   if (HasAxis("time")) {
@@ -268,95 +298,101 @@ std::string SolTab::GetName() const {
   return name.data() + 1;
 }
 
-std::vector<double> SolTab::GetValuesOrWeights(
-    const std::string& val_or_weight, const std::string& ant_name,
-    const std::vector<double>& times, const std::vector<double>& freqs,
-    unsigned int pol, unsigned int dir, bool nearest) const {
-  std::vector<double> res(times.size() * freqs.size());
+std::vector<double> SolTab::GetValues(const std::string& antenna_name,
+                                      const std::vector<double>& times,
+                                      const std::vector<double>& frequencies, size_t polarization,
+                                      size_t direction, bool nearest) const {
+  std::vector<double> values =
+      GetValuesOrWeights("val", antenna_name, times, frequencies, polarization, direction, nearest);
 
-  unsigned int start_time_slot = 0;
-  unsigned int num_time_h5 = 1;
+  const std::vector<double> weights = GetValuesOrWeights("weight", antenna_name, times, frequencies,
+                                                         polarization, direction, nearest);
 
-  assert(!times.empty());
-  assert(!freqs.empty());
-  unsigned int freq_start = 0;
-  unsigned int num_freq_h5 = 1;
+  ApplyFlags(values, weights);
 
-  std::vector<double> freq_axis_h5(1, 0.);
-  std::vector<double> time_axis_h5(1, 0.);
-  if (HasAxis("time")) {
-    time_axis_h5 = GetRealAxis("time");
-    if (times.size() > 1) {
-      num_time_h5 = time_axis_h5.size();
-    } else {
-      // When only one time is requested, find the nearest H5 time indices
-      // and only read H5 data for those indices.
+  return values;
+}
 
-      // ReadAxes() already checked that the "time" axis is sorted.
-      const auto lower = std::lower_bound(time_axis_h5.begin(),
-                                          time_axis_h5.end(), times.front());
-      if (lower == time_axis_h5.begin()) {
-        // start_time_slot remains 0
-        time_axis_h5.resize(1);  // Keep the first item only.
-      } else if (lower == time_axis_h5.end()) {
-        start_time_slot = time_axis_h5.size() - 1;
-        time_axis_h5 = {time_axis_h5.back()};
-      } else {
-        // The time lies between *(lower-1) and *lower.
-        start_time_slot = std::distance(time_axis_h5.begin(), lower) - 1;
-        if (nearest) {
-          // Only use the nearest entry.
-          if (times.front() - *(lower - 1) > *lower - times.front()) {
-            ++start_time_slot;
-          }
-          time_axis_h5 = {time_axis_h5[start_time_slot]};
-        } else {
-          // Only load the two entries around the entry.
-          num_time_h5 = 2;
-          time_axis_h5 = {*(lower - 1), *lower};
-        }
-      }
-    }
-  }
-  if (HasAxis("freq")) {
-    std::vector<double> full_freq_axis_h5 = GetRealAxis("freq");
-    freq_start = GetFreqIndex(freqs.front());
-    num_freq_h5 = GetFreqIndex(freqs.back()) - freq_start + 1;
-    freq_axis_h5 = std::vector<double>(
-        full_freq_axis_h5.begin() + freq_start,
-        full_freq_axis_h5.begin() + freq_start + num_freq_h5);
-  }
-  if (HasAxis("pol")) {
-    unsigned int num_pol_h5 = GetAxis("pol").size;
-    if (pol > num_pol_h5 - 1) {
-      throw std::runtime_error("Polarization " + std::to_string(pol) +
-                               " requested from H5Parm, but only " +
-                               std::to_string(num_pol_h5) +
-                               " polarizations are in there.");
-    }
-  }
-  const std::vector<double> h5values =
-      GetValuesOrWeights(val_or_weight, ant_name, start_time_slot, num_time_h5,
-                         1, freq_start, num_freq_h5, 1, pol, dir);
+std::vector<double> SolTab::GetValuesOrWeights(const std::string& val_or_weight,
+                                               const std::string& antenna_name,
+                                               const std::vector<double>& times,
+                                               const std::vector<double>& frequencies,
+                                               size_t polarization, size_t direction,
+                                               bool nearest) const {
+  TimesAndFrequencies times_and_frequencies =
+      GetTimesAndFrequencies(times, frequencies, polarization, direction, nearest);
+
+  const std::vector<double> sub_array =
+      GetSubArray(val_or_weight, antenna_name, times_and_frequencies.start_time_index,
+                  times_and_frequencies.num_times, 1, times_and_frequencies.start_freq_index,
+                  times_and_frequencies.num_freqs, 1, polarization, direction);
 
   MemoryLayout mem_layout = MemoryLayout::kRowMajor;
   // If the frequency index is lower than the time index, time will be the
   // fastest changing index. The ordering needs to be swapped, to ensure that
   // the frequency will be the fastest changing index
-  if (HasAxis("freq") && HasAxis("time") &&
-      GetAxisIndex("freq") < GetAxisIndex("time")) {
+  if (HasAxis("freq") && HasAxis("time") && GetAxisIndex("freq") < GetAxisIndex("time")) {
     mem_layout = MemoryLayout::kColumnMajor;
   }
-  return GridNearestNeighbor(time_axis_h5, freq_axis_h5, times, freqs, h5values,
-                             mem_layout, nearest);
+
+  return GridNearestNeighbor(times_and_frequencies.time_axis, times_and_frequencies.freq_axis,
+                             times, frequencies, sub_array, mem_layout, nearest);
 }
 
-std::vector<double> SolTab::GetValuesOrWeights(
-    const std::string& val_or_weight, const std::string& ant_name,
-    unsigned int starttimeslot, unsigned int ntime, unsigned int timestep,
-    unsigned int startfreq, unsigned int nfreq, unsigned int freqstep,
-    unsigned int pol, unsigned int dir) const {
-  std::vector<double> res(ntime * nfreq);
+void SolTab::ApplyFlags(std::vector<double>& values, const std::vector<double>& weights) {
+  assert(values.size() == weights.size());
+  for (size_t i = 0; i < values.size(); ++i) {
+    if (weights[i] == 0.0) {
+      values[i] = std::numeric_limits<double>::quiet_NaN();
+    }
+  }
+}
+
+TimesAndFrequencies SolTab::GetTimesAndFrequencies(const std::vector<double>& times,
+                                                   const std::vector<double>& frequencies,
+                                                   size_t pol, size_t dir, bool nearest) const {
+  assert(!times.empty());
+  assert(!frequencies.empty());
+
+  TimesAndFrequencies tf;
+  tf.time_axis = {0.0};
+  tf.start_time_index = 0;
+  tf.freq_axis = {0.0};
+  tf.start_freq_index = 0;
+  tf.num_freqs = 1;
+
+  if (HasAxis("time")) {
+    tf.time_axis = SelectAxisValues(GetRealAxis("time"), times.front(), times.back(), nearest,
+                                    tf.start_time_index);
+  }
+  tf.num_times = tf.time_axis.size();
+  if (HasAxis("freq")) {
+    std::vector<double> full_freq_axis_h5 = GetRealAxis("freq");
+    tf.start_freq_index = GetFreqIndex(frequencies.front());
+    tf.num_freqs = GetFreqIndex(frequencies.back()) - tf.start_freq_index + 1;
+    tf.freq_axis =
+        std::vector<double>(full_freq_axis_h5.begin() + tf.start_freq_index,
+                            full_freq_axis_h5.begin() + tf.start_freq_index + tf.num_freqs);
+  }
+  if (HasAxis("pol")) {
+    const size_t num_pol_h5 = GetAxis("pol").size;
+    if (pol > num_pol_h5 - 1) {
+      throw std::runtime_error("Polarization " + std::to_string(pol) +
+                               " requested from H5Parm, but only " + std::to_string(num_pol_h5) +
+                               " polarizations are in there.");
+    }
+  }
+
+  return tf;
+}
+
+std::tuple<int, int, int, int, int> SolTab::GetSubArray(
+    const std::string& val_or_weight, const size_t start_antenna_index, const size_t n_antennas,
+    const size_t antenna_step, const size_t start_time_index, const size_t n_times,
+    const size_t time_step, const size_t start_freq_index, const size_t n_freqs,
+    const size_t freq_step, const size_t start_polarization_index, const size_t n_polarizations,
+    const size_t polarization_step, const size_t start_direction_index, const size_t n_directions,
+    const size_t direction_step, std::vector<double>& buffer) const {
   H5::DataSet val = openDataSet(val_or_weight);
 
   // Set offsets and strides
@@ -372,48 +408,129 @@ std::vector<double> SolTab::GetValuesOrWeights(
   for (const AxisInfo& axis_info : axes_) {
     hsize_t stride = 1;
     hsize_t count = 1;
-    hsize_t memdim = 1;
     hsize_t offset = 0;
     if (axis_info.name == "time") {
-      offset = starttimeslot;
-      stride = timestep;
-      count = ntime;
-      memdim = ntime;
+      offset = start_time_index;
+      stride = time_step;
+      count = n_times;
     } else if (axis_info.name == "freq") {
-      offset = startfreq;
-      stride = freqstep;
-      count = nfreq;
-      memdim = nfreq;
+      offset = start_freq_index;
+      stride = freq_step;
+      count = n_freqs;
     } else if (axis_info.name == "ant") {
-      offset = GetAntIndex(ant_name);
+      offset = start_antenna_index;
+      stride = antenna_step;
+      count = n_antennas;
     } else if (axis_info.name == "dir") {
-      offset = dir;
+      offset = start_direction_index;
+      stride = direction_step;
+      count = n_directions;
     } else if (axis_info.name == "pol") {
-      offset = pol;
+      offset = start_polarization_index;
+      stride = polarization_step;
+      count = n_polarizations;
     } else if (axis_info.size != 1) {
-      throw std::runtime_error("Axis \"" + axis_info.name +
-                               "\" in H5Parm is not understood");
+      throw std::runtime_error("Axis \"" + axis_info.name + "\" in H5Parm is not understood");
     }
-    memdims.push_back(memdim);
+    memdims.push_back(count);
     offsets.push_back(offset);
     counts.push_back(count);
     strides.push_back(stride);
   }
 
+  size_t antenna_stride = 0;
+  size_t time_stride = 0;
+  size_t freq_stride = 0;
+  size_t polarization_stride = 0;
+  size_t direction_stride = 0;
+  size_t stride = 1;
+  for (auto axis_info = axes_.rbegin(); axis_info != axes_.rend(); ++axis_info) {
+    if (axis_info->name == "time") {
+      time_stride = stride;
+      stride *= n_times;
+    } else if (axis_info->name == "freq") {
+      freq_stride = stride;
+      stride *= n_freqs;
+    } else if (axis_info->name == "ant") {
+      antenna_stride = stride;
+      stride *= n_antennas;
+    } else if (axis_info->name == "dir") {
+      direction_stride = stride;
+      stride *= n_directions;
+    } else if (axis_info->name == "pol") {
+      polarization_stride = stride;
+      stride *= n_polarizations;
+    }
+  }
+  buffer.resize(stride);
+
   H5::DataSpace dataspace = val.getSpace();
 
-  dataspace.selectHyperslab(H5S_SELECT_SET, counts.data(), offsets.data(),
-                            strides.data());
+  dataspace.selectHyperslab(H5S_SELECT_SET, counts.data(), offsets.data(), strides.data());
 
   // Setup memory dataspace
   H5::DataSpace memspace(axes_.size(), memdims.data());
+
   try {
-    val.read(res.data(), H5::PredType::NATIVE_DOUBLE, memspace, dataspace);
+    val.read(buffer.data(), H5::PredType::NATIVE_DOUBLE, memspace, dataspace);
   } catch (H5::DataSetIException& e) {
     e.printErrorStack();
     throw std::runtime_error("Could not read data");
   }
+  return {antenna_stride, time_stride, freq_stride, polarization_stride, direction_stride};
+}
+
+std::vector<double> SolTab::GetSubArray(const std::string& val_or_weight,
+                                        const std::string& antenna_name,
+                                        const size_t start_time_index, const size_t n_times,
+                                        const size_t time_step, const size_t start_freq_index,
+                                        const size_t n_freqs, const size_t freq_step,
+                                        const size_t polarization, const size_t direction) const {
+  std::vector<double> res(n_times * n_freqs);
+
+  // A SolTab does not necessarily have an "ant" table.
+  // In that case just leave antenna_index at 0.
+  // If the "ant" table exists but "antenna_name" is invalid, GetAntIndex
+  // throws an exception.
+  const size_t antenna_index = HasAxis("ant") ? GetAntIndex(antenna_name) : 0;
+
+  GetSubArray(val_or_weight, antenna_index, 1, 1, start_time_index, n_times, time_step,
+              start_freq_index, n_freqs, freq_step, polarization, 1, 1, direction, 1, 1, res);
+
   return res;
+}
+
+std::vector<double> SolTab::GetCompleteArray(const std::string& value_or_weight,
+                                             const size_t n_axes,
+                                             const std::array<size_t, 5>& size_axis) const {
+  std::vector<hsize_t> memory_dimensions;
+  std::vector<hsize_t> offsets;
+  std::vector<hsize_t> counts;
+  std::vector<hsize_t> strides;
+  size_t result_size = 1;
+
+  for (size_t i = 0; i < n_axes; i++) {
+    memory_dimensions.push_back(size_axis[i]);
+    offsets.push_back(0);
+    counts.push_back(size_axis[i]);
+    strides.push_back(1);
+    result_size *= size_axis[i];
+  }
+
+  std::vector<double> result(result_size);
+  H5::DataSet val = openDataSet(value_or_weight);
+  H5::DataSpace dataspace = val.getSpace();
+  dataspace.selectHyperslab(H5S_SELECT_SET, counts.data(), offsets.data(), strides.data());
+  // Setup memory dataspace
+  H5::DataSpace memory_space(n_axes, memory_dimensions.data());
+  try {
+    val.read(result.data(), H5::PredType::NATIVE_DOUBLE, memory_space, dataspace);
+  } catch (H5::DataSetIException& e) {
+    e.printErrorStack();
+    throw std::runtime_error("Could not read data");
+  }
+
+  return result;
 }
 
 void SolTab::SetAntennas(const std::vector<std::string>& sol_antennas) {
@@ -448,6 +565,10 @@ void SolTab::SetAntennas(const std::vector<std::string>& sol_antennas) {
   for (size_t i = 0; i < sol_antennas.size(); ++i) {
     ant_map_[sol_antennas[i]] = i;
   }
+
+  if (!HasAxis("ant")) {
+    axes_.push_back(AxisInfo{"ant", sol_antennas.size()});
+  }
 }
 
 void SolTab::SetAxisMeta(const std::string& meta_name, size_t num_char,
@@ -457,8 +578,8 @@ void SolTab::SetAxisMeta(const std::string& meta_name, size_t num_char,
 
   // Create dataset
   H5::DataSpace dataspace(1, dims, nullptr);
-  H5::DataSet dataset = createDataSet(
-      meta_name, H5::StrType(H5::PredType::C_S1, num_char), dataspace);
+  H5::DataSet dataset =
+      createDataSet(meta_name, H5::StrType(H5::PredType::C_S1, num_char), dataspace);
 
   if (meta_vals.size() > 0) {
     // Prepare data
@@ -481,31 +602,24 @@ void SolTab::SetPolarizations(const std::vector<std::string>& polarizations) {
   SetAxisMeta("pol", 2, polarizations);
 }
 
-void SolTab::SetFreqs(const std::vector<double>& freqs) {
-  SetAxisMeta("freq", freqs);
-}
+void SolTab::SetFreqs(const std::vector<double>& freqs) { SetAxisMeta("freq", freqs); }
 
-void SolTab::SetTimes(const std::vector<double>& times) {
-  SetAxisMeta("time", times);
-}
+void SolTab::SetTimes(const std::vector<double>& times) { SetAxisMeta("time", times); }
 
-void SolTab::SetAxisMeta(const std::string& meta_name,
-                         const std::vector<double>& meta_vals) {
+void SolTab::SetAxisMeta(const std::string& meta_name, const std::vector<double>& meta_vals) {
   hsize_t dims[1];
   dims[0] = meta_vals.size();
 
   // Create dataset
   H5::DataSpace dataspace(1, dims, nullptr);
-  H5::DataSet dataset =
-      createDataSet(meta_name, H5::PredType::IEEE_F64LE, dataspace);
+  H5::DataSet dataset = createDataSet(meta_name, H5::PredType::IEEE_F64LE, dataspace);
 
   if (meta_vals.size() > 0) {
     dataset.write(meta_vals.data(), H5::PredType::IEEE_F64LE);
   }
 }
 
-void SolTab::FillCache(std::vector<std::string>& list,
-                       std::map<std::string, hsize_t>& map,
+void SolTab::FillCache(std::vector<std::string>& list, std::map<std::string, hsize_t>& map,
                        const std::string& table_name) const {
   if (!list.empty()) return;
   assert(map.empty());
@@ -558,8 +672,7 @@ hsize_t SolTab::GetNamedIndex(std::vector<std::string>& cache_list,
 
   auto it = cache_map.find(element_name);
   if (it == cache_map.end()) {
-    throw std::runtime_error("SolTab has no element " + element_name + " in " +
-                             table_name);
+    throw std::runtime_error("SolTab has no element " + element_name + " in " + table_name);
   }
   return it->second;
 }
@@ -581,8 +694,7 @@ hsize_t SolTab::GetFreqIndex(double freq) const {
 
   // A full cell width before the first frequency
   if (freq < freqs.front() - freq_interval) {
-    throw std::runtime_error("Frequency " + std::to_string(freq) +
-                             " not found in " + GetName());
+    throw std::runtime_error("Frequency " + std::to_string(freq) + " not found in " + GetName());
   }
   if (freq < freqs.front()) {
     return 0;
@@ -605,8 +717,7 @@ hsize_t SolTab::GetFreqIndex(double freq) const {
     return freqs.size() - 1;
   }
 
-  throw std::runtime_error("Frequency " + std::to_string(freq) +
-                           " not found in " + GetName());
+  throw std::runtime_error("Frequency " + std::to_string(freq) + " not found in " + GetName());
   return 0;
 }
 
@@ -617,14 +728,12 @@ std::vector<double> SolTab::GetRealAxis(const std::string& axisname) const {
     dataset = openDataSet(axisname);
     dataspace = dataset.getSpace();
   } catch (H5::GroupIException& e) {
-    throw std::runtime_error("SolTab " + GetName() + " has no axis '" +
-                             axisname + "'");
+    throw std::runtime_error("SolTab " + GetName() + " has no axis '" + axisname + "'");
   }
   if (dataspace.getSimpleExtentNdims() != 1) {
-    throw std::runtime_error(
-        "Error in H5Parm: dataspace.getSimpleExtentNdims() = " +
-        std::to_string(dataspace.getSimpleExtentNdims()) + " for axis " +
-        axisname + ", this should be a one-dimensional array");
+    throw std::runtime_error("Error in H5Parm: dataspace.getSimpleExtentNdims() = " +
+                             std::to_string(dataspace.getSimpleExtentNdims()) + " for axis " +
+                             axisname + ", this should be a one-dimensional array");
   }
 
   hsize_t dims[1];
@@ -636,17 +745,18 @@ std::vector<double> SolTab::GetRealAxis(const std::string& axisname) const {
   return data;
 }
 
-const std::vector<std::string>& SolTab::GetStringAxis(
-    const std::string& axis_name) const {
+const std::vector<std::string>& SolTab::GetStringAxis(const std::string& axis_name) const {
   if (axis_name == "dir") {
     FillCache(dir_list_, dir_map_, "dir");
     return dir_list_;
   } else if (axis_name == "ant") {
     FillCache(ant_list_, ant_map_, "ant");
     return ant_list_;
+  } else if (axis_name == "pol") {
+    FillCache(pol_list_, pol_map_, "pol");
+    return pol_list_;
   } else {
-    throw std::runtime_error(
-        "Only string axes 'ant' and 'dir' supported for now.");
+    throw std::runtime_error("Only string axes 'ant', 'dir' and 'pol' supported for now.");
   }
 }
 
@@ -659,13 +769,11 @@ hsize_t SolTab::GetTimeIndex(double time) const {
   double timeInterval = GetTimeInterval();
 
   for (size_t i = 0; i < times.size(); ++i) {
-    if (std::abs(times[i] - time) <
-        timeInterval * 0.501) {  // 0.5 with some tolerance
+    if (std::abs(times[i] - time) < timeInterval * 0.501) {  // 0.5 with some tolerance
       return i;
     }
   }
-  throw std::runtime_error("Time " + std::to_string(time) + " not found in " +
-                           GetName());
+  throw std::runtime_error("Time " + std::to_string(time) + " not found in " + GetName());
   return 0;
 }
 
@@ -676,8 +784,7 @@ double SolTab::GetInterval(const std::string& axis_name, size_t start) const {
     dataset = openDataSet(axis_name);
     dataspace = dataset.getSpace();
   } catch (H5::GroupIException& e) {
-    throw std::runtime_error("SolTab " + GetName() + " has no axis table for " +
-                             axis_name);
+    throw std::runtime_error("SolTab " + GetName() + " has no axis table for " + axis_name);
   }
   if (dataspace.getSimpleExtentNdims() != 1) {
     throw std::runtime_error("Invalid H5Parm: table \"" + axis_name +

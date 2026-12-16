@@ -28,10 +28,10 @@ void AartfaacGrid::ResponseAllStations(BeamMode beam_mode,
   }
 }
 
-void AartfaacGrid::MakeIntegratedSnapshot(
+void AartfaacGrid::MakeIntegratedCorrectionSnapshot(
     BeamMode beam_mode, std::vector<aocommon::HMC4x4>& matrices, double time,
-    double frequency, size_t field_id,
-    const double* baseline_weights_interval) {
+    double frequency, size_t field_id, const double* baseline_weights_interval,
+    bool square_mueller) {
   const size_t n_stations = telescope_->GetNrStations();
   aocommon::UVector<std::complex<float>> buffer_undersampled(
       GetStationBufferSize(n_stations));
@@ -53,9 +53,15 @@ void AartfaacGrid::MakeIntegratedSnapshot(
 
       // Mueller matrix constant for all baselines, so just compute once for
       // each individual pixel
-      matrices[y * width_ + x] =
-          aocommon::HMC4x4::KroneckerProduct(A.HermTranspose().Transpose(), A) *
-          snapshot_weight;
+      if (square_mueller) {
+        matrices[y * width_ + x] =
+            aocommon::HMC4x4::KroneckerProduct(A.HermTranspose().Transpose(), A)
+                .Square() *
+            snapshot_weight;
+      } else {
+        aocommon::HMC4x4::KroneckerProduct(A.HermTranspose().Transpose(), A) *
+            snapshot_weight;
+      }
     }
   }
 }

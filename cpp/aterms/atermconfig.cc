@@ -27,7 +27,6 @@
 
 #include <algorithm>
 
-using aocommon::CoordinateSystem;
 using everybeam::ATermSettings;
 
 namespace everybeam {
@@ -329,10 +328,10 @@ bool ATermConfig::Calculate(std::complex<float>* buffer, double time,
 
 std::unique_ptr<ATermBeam> ATermConfig::GetATermBeam(
     const casacore::MeasurementSet& ms,
-    const CoordinateSystem& coordinate_system, const ATermSettings& settings,
-    bool frequency_interpolation, const std::string& beam_normalisation_mode,
-    bool use_channel_frequency, const std::string& element_response_model,
-    const std::string& beam_mode) {
+    const aocommon::CoordinateSystem& coordinate_system,
+    const ATermSettings& settings, bool frequency_interpolation,
+    const std::string& beam_normalisation_mode, bool use_channel_frequency,
+    const std::string& element_response_model, const std::string& beam_mode) {
   everybeam::Options options = ConvertToEBOptions(
       ms, settings, frequency_interpolation, beam_normalisation_mode,
       use_channel_frequency, element_response_model, beam_mode);
@@ -354,7 +353,7 @@ everybeam::Options ATermConfig::ConvertToEBOptions(
   }
 
   everybeam::ElementResponseModel element_response_enum =
-      GetElementResponseEnum(element_response_model);
+      ElementResponseModelFromString(element_response_model);
 
   const everybeam::BeamMode beam_mode_enum = ParseBeamMode(beam_mode);
   const everybeam::BeamNormalisationMode beam_normalisation_mode_enum =

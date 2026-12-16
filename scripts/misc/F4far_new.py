@@ -6,9 +6,9 @@
 # Interface change: theta, phi are now in radians
 # 2019-10-16
 
+import lobes
 import numpy as np
 from scipy.special import lpmn
-import lobes
 
 
 def F4far_new(s, m, n, theta, phi, beta):

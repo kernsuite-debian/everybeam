@@ -1,10 +1,13 @@
 // Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <array>
+#include <span>
+
 #include <boost/test/unit_test.hpp>
 
 #include "tfacet.h"
-#include "facet.h"
+#include "facets/facet.h"
 
 #include <aocommon/io/serialistream.h>
 #include <aocommon/io/serialostream.h>
@@ -13,6 +16,7 @@
 using schaapcommon::facets::BoundingBox;
 using schaapcommon::facets::Coord;
 using schaapcommon::facets::Facet;
+using schaapcommon::facets::FindFacet;
 using schaapcommon::facets::PixelPosition;
 
 namespace {
@@ -29,21 +33,18 @@ struct SquareFixture {
   Facet::InitializationData data;
 };
 
-void CheckEncapsulates(const BoundingBox& untrimmed_box,
-                       const BoundingBox& trimmed_box) {
+void CheckEncapsulates(const BoundingBox& untrimmed_box, const BoundingBox& trimmed_box) {
   BOOST_CHECK_LE(untrimmed_box.Min().x, trimmed_box.Min().x);
   BOOST_CHECK_GE(untrimmed_box.Max().x, trimmed_box.Max().x);
   BOOST_CHECK_LE(untrimmed_box.Min().y, trimmed_box.Min().y);
   BOOST_CHECK_GE(untrimmed_box.Max().y, trimmed_box.Max().y);
 }
 
-void CheckEncapsulates(const BoundingBox& trimmed_box,
-                       const PixelPosition& min_coord,
+void CheckEncapsulates(const BoundingBox& trimmed_box, const PixelPosition& min_coord,
                        const PixelPosition& max_coord) {
   // Checks are slightly counter-intuitive, but due to the
   // coordinate system conventions. See documentation for CalculatePixels
-  const int image_size =
-      static_cast<int>(kImageSize);  // Use signed arithmatic.
+  const int image_size = static_cast<int>(kImageSize);  // Use signed arithmatic.
   BOOST_CHECK_LE(trimmed_box.Min().x, -min_coord.x + image_size / 2);
   BOOST_CHECK_LE(trimmed_box.Min().y, min_coord.y + image_size / 2);
   BOOST_CHECK_GE(trimmed_box.Max().x, -max_coord.x + image_size / 2);
@@ -53,14 +54,12 @@ void CheckEncapsulates(const BoundingBox& trimmed_box,
 /**
  * Creates a facet with a diamond shape.
  */
-Facet CreateDiamondFacet(int offset_x = 0, int offset_y = 0,
-                         bool set_custom_direction = false) {
+Facet CreateDiamondFacet(int offset_x = 0, int offset_y = 0, bool set_custom_direction = false) {
   Facet::InitializationData data(kScale, kImageSize);
   data.phase_centre.ra = offset_x * kScale;
   data.phase_centre.dec = -offset_y * kScale;
 
-  std::vector<Coord> coords{
-      {0.02, 0.0}, {0.0, 0.01}, {-0.02, 0.0}, {0.0, -0.01}};
+  std::vector<Coord> coords{{0.02, 0.0}, {0.0, 0.01}, {-0.02, 0.0}, {0.0, -0.01}};
 
   std::optional<Coord> direction;
   if (set_custom_direction) {
@@ -71,18 +70,41 @@ Facet CreateDiamondFacet(int offset_x = 0, int offset_y = 0,
 }
 
 /**
+ * Creates a facet with a triangle shape. The top left its bounding box is at
+ * the centre, but the facet itself does not cover the centre.
+ * C o    C: Center point (50, 50 in pixels).
+ *  /|    o: Facet points.
+ * o-o
+ * (50,50).
+ */
+Facet CreateTriangleFacet() {
+  Facet::InitializationData data(kScale, kImageSize);
+  data.phase_centre.ra = 0;
+  data.phase_centre.dec = 0;
+
+  std::vector<Coord> coords{{0.0, 0.01}, {-0.01, 0.01}, {-0.01, 0.0}};
+  const size_t n_coords = coords.size();
+
+  Facet facet(data, std::move(coords), {});
+  const std::vector<PixelPosition>& pixels = facet.GetPixels();
+  BOOST_REQUIRE_EQUAL(pixels.size(), n_coords);
+  BOOST_CHECK_EQUAL(pixels[0], PixelPosition(50, 60));
+  BOOST_CHECK_EQUAL(pixels[1], PixelPosition(60, 60));
+  BOOST_CHECK_EQUAL(pixels[2], PixelPosition(60, 50));
+  return facet;
+}
+
+/**
  * Creates a facet with a rectangular shape.
  */
-Facet CreateRectangularFacet(double padding, size_t align, bool make_square,
-                             size_t feather_size) {
+Facet CreateRectangularFacet(double padding, size_t align, bool make_square, size_t feather_size) {
   Facet::InitializationData data(kScale, kImageSize);
   data.padding = padding;
   data.align = align;
   data.make_square = make_square;
   data.feather_size = feather_size;
 
-  std::vector<Coord> coords{
-      {0.01, -0.02}, {0.01, 0.02}, {-0.01, 0.02}, {-0.01, -0.02}};
+  std::vector<Coord> coords{{0.01, -0.02}, {0.01, 0.02}, {-0.01, 0.02}, {-0.01, -0.02}};
   const Facet facet(data, std::move(coords));
   const std::vector<PixelPosition>& pixels = facet.GetPixels();
   BOOST_REQUIRE_EQUAL(pixels.size(), 4u);
@@ -126,8 +148,7 @@ Facet CreateConcaveFacet(int offset_x = 0, int offset_y = 0) {
 std::pair<Facet, Facet> CreateConnectedFacets() {
   Facet::InitializationData data(kScale, kImageSize);
 
-  const std::vector<Coord> coords1{
-      {0.05, -0.05}, {0.05, -0.043}, {0.043, -0.041}, {0.041, -0.05}};
+  const std::vector<Coord> coords1{{0.05, -0.05}, {0.05, -0.043}, {0.043, -0.041}, {0.041, -0.05}};
   const std::vector<Coord> coords2{
       {0.043, -0.041}, {0.034, -0.043}, {0.034, -0.05}, {0.041, -0.05}};
 
@@ -135,10 +156,8 @@ std::pair<Facet, Facet> CreateConnectedFacets() {
 }
 
 void CheckBoundingBoxes(const Facet& facet, const PixelPosition& trimmed_min,
-                        const PixelPosition& trimmed_max,
-                        const PixelPosition& untrimmed_min,
-                        const PixelPosition& untrimmed_max,
-                        const PixelPosition& convolution_min,
+                        const PixelPosition& trimmed_max, const PixelPosition& untrimmed_min,
+                        const PixelPosition& untrimmed_max, const PixelPosition& convolution_min,
                         const PixelPosition& convolution_max) {
   const BoundingBox& trimmed_box = facet.GetTrimmedBoundingBox();
   BOOST_CHECK_EQUAL(trimmed_box.Min(), trimmed_min);
@@ -154,15 +173,13 @@ void CheckBoundingBoxes(const Facet& facet, const PixelPosition& trimmed_min,
 }
 
 void CheckBoundingBoxes(const Facet& facet, const PixelPosition& trimmed_min,
-                        const PixelPosition& trimmed_max,
-                        const PixelPosition& untrimmed_min,
+                        const PixelPosition& trimmed_max, const PixelPosition& untrimmed_min,
                         const PixelPosition& untrimmed_max) {
-  CheckBoundingBoxes(facet, trimmed_min, trimmed_max, untrimmed_min,
-                     untrimmed_max, trimmed_min, trimmed_max);
+  CheckBoundingBoxes(facet, trimmed_min, trimmed_max, untrimmed_min, untrimmed_max, trimmed_min,
+                     trimmed_max);
 }
 
-void CheckIntersections(const Facet& facet, int y,
-                        const std::vector<std::pair<int, int>>& ref) {
+void CheckIntersections(const Facet& facet, int y, const std::vector<std::pair<int, int>>& ref) {
   std::vector<std::pair<int, int>> isects = facet.HorizontalIntersections(y);
   BOOST_CHECK_EQUAL(isects.size(), ref.size());
   for (size_t i = 0; i != isects.size(); ++i) {
@@ -177,8 +194,7 @@ BOOST_AUTO_TEST_SUITE(facet)
 
 BOOST_AUTO_TEST_CASE(polygon_empty_intersection) {
   const std::vector<PixelPosition> poly1{{0, 0}, {0, 10}, {10, 10}, {10, 0}};
-  const std::vector<PixelPosition> poly2{
-      {11, 11}, {11, 20}, {20, 20}, {20, 11}};
+  const std::vector<PixelPosition> poly2{{11, 11}, {11, 20}, {20, 20}, {20, 11}};
   BOOST_CHECK_EQUAL(Facet::PolygonIntersection(poly1, poly2).size(), 0);
 }
 
@@ -195,12 +211,10 @@ BOOST_AUTO_TEST_CASE(polygon_one_intersection) {
 }
 
 BOOST_AUTO_TEST_CASE(polygon_two_intersections) {
-  const std::vector<PixelPosition> poly1{
-      {0, 0}, {0, 10}, {10, 10}, {2, 5}, {10, 0}};
+  const std::vector<PixelPosition> poly1{{0, 0}, {0, 10}, {10, 10}, {2, 5}, {10, 0}};
   const std::vector<PixelPosition> poly2{{5, 0}, {5, 10}, {15, 10}, {15, 0}};
   // Intersection would result in two polygons, which is not allowed
-  BOOST_CHECK_THROW(Facet::PolygonIntersection(poly1, poly2),
-                    std::runtime_error);
+  BOOST_CHECK_THROW(Facet::PolygonIntersection(poly1, poly2), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(initialization_data_constructor_2_arguments) {
@@ -219,8 +233,7 @@ BOOST_AUTO_TEST_CASE(initialization_data_constructor_2_arguments) {
 }
 
 BOOST_AUTO_TEST_CASE(initialization_data_constructor_4_arguments) {
-  const Facet::InitializationData data(kScale, kScale + 1, kImageSize,
-                                       kImageSize + 42);
+  const Facet::InitializationData data(kScale, kScale + 1, kImageSize, kImageSize + 42);
   BOOST_CHECK_EQUAL(data.phase_centre.ra, 0.0);
   BOOST_CHECK_EQUAL(data.phase_centre.dec, 0.0);
   BOOST_CHECK_EQUAL(data.pixel_scale_x, kScale);
@@ -237,8 +250,7 @@ BOOST_AUTO_TEST_CASE(initialization_data_constructor_4_arguments) {
 BOOST_AUTO_TEST_CASE(constructor_coordinates) {
   const Facet::InitializationData data(kScale, kImageSize);
 
-  const std::vector<Coord> coordinates{
-      {0.0, 0.0}, {0.0, 20 * kScale}, {10 * kScale, 0.0}};
+  const std::vector<Coord> coordinates{{0.0, 0.0}, {0.0, 20 * kScale}, {10 * kScale, 0.0}};
   const Coord direction{42.0, 43.0};
   const Facet facet(data, coordinates, direction);
 
@@ -274,10 +286,10 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_full_image_square) {
     double m;
     double ra;
     double dec;
-    aocommon::ImageCoordinates::XYToLM(pixel.x, pixel.y, kScale, kScale,
-                                       kImageWidth, kImageHeight, l, m);
-    aocommon::ImageCoordinates::LMToRaDec(l, m, data.phase_centre.ra,
-                                          data.phase_centre.dec, ra, dec);
+    aocommon::ImageCoordinates::XYToLM(pixel.x, pixel.y, kScale, kScale, kImageWidth, kImageHeight,
+                                       l, m);
+    aocommon::ImageCoordinates::LMToRaDec(l, m, data.phase_centre.ra, data.phase_centre.dec, ra,
+                                          dec);
     expected_coordinates.emplace_back(ra, dec);
   }
 
@@ -285,10 +297,8 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_full_image_square) {
   BOOST_REQUIRE_EQUAL(facet.GetCoords().size(), kExpectedPixels.size());
   for (size_t i = 0; i < kExpectedPixels.size(); ++i) {
     BOOST_CHECK_EQUAL(facet.GetPixels()[i], kExpectedPixels[i]);
-    BOOST_CHECK_CLOSE(facet.GetCoords()[i].ra, expected_coordinates[i].ra,
-                      1.0e-9);
-    BOOST_CHECK_CLOSE(facet.GetCoords()[i].dec, expected_coordinates[i].dec,
-                      1.0e-9);
+    BOOST_CHECK_CLOSE(facet.GetCoords()[i].ra, expected_coordinates[i].ra, 1.0e-9);
+    BOOST_CHECK_CLOSE(facet.GetCoords()[i].dec, expected_coordinates[i].dec, 1.0e-9);
   }
   BOOST_CHECK_CLOSE(facet.RA(), data.phase_centre.ra, 1.0e-9);
   BOOST_CHECK_CLOSE(facet.Dec(), data.phase_centre.dec, 1.0e-9);
@@ -301,8 +311,7 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_partial_image) {
   const BoundingBox box{{{20, 70}, {50, 50}}};
   const Facet facet(data, box);
 
-  const std::vector<PixelPosition> kExpectedPixels{
-      {20, 50}, {20, 70}, {50, 70}, {50, 50}};
+  const std::vector<PixelPosition> kExpectedPixels{{20, 50}, {20, 70}, {50, 70}, {50, 50}};
   BOOST_REQUIRE_EQUAL(facet.GetPixels().size(), kExpectedPixels.size());
   for (size_t i = 0; i < kExpectedPixels.size(); ++i) {
     BOOST_CHECK_EQUAL(facet.GetPixels()[i], kExpectedPixels[i]);
@@ -329,8 +338,7 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_partial_image) {
   double dec;
   double l;
   double m;
-  aocommon::ImageCoordinates::XYToLM(35, 60, kScale, kScale, kImageSize,
-                                     kImageSize, l, m);
+  aocommon::ImageCoordinates::XYToLM(35, 60, kScale, kScale, kImageSize, kImageSize, l, m);
   aocommon::ImageCoordinates::LMToRaDec(l, m, 0.0, 0.0, ra, dec);
   BOOST_CHECK_CLOSE(facet.RA(), ra, 1.0e-9);
   BOOST_CHECK_CLOSE(facet.Dec(), dec, 1.0e-9);
@@ -352,8 +360,7 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_shift_align_pad) {
   const Facet facet(data, box);
   CheckBoundingBoxes(facet, {9, 10}, {33, 42}, {7, 6}, {35, 46});
 
-  const std::vector<PixelPosition> kExpectedPixels{
-      {10, 10}, {10, 42}, {32, 42}, {32, 10}};
+  const std::vector<PixelPosition> kExpectedPixels{{10, 10}, {10, 42}, {32, 42}, {32, 10}};
 
   // Calculate exact ra+dec coordinates for the pixels.
   std::vector<Coord> expected_coordinates;
@@ -362,8 +369,8 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_shift_align_pad) {
     double m;
     double ra;
     double dec;
-    aocommon::ImageCoordinates::XYToLM(pixel.x, pixel.y, kScaleX, kScaleY,
-                                       kImageSize, kImageSize, l, m);
+    aocommon::ImageCoordinates::XYToLM(pixel.x, pixel.y, kScaleX, kScaleY, kImageSize, kImageSize,
+                                       l, m);
     l += data.l_shift;
     m += data.m_shift;
     aocommon::ImageCoordinates::LMToRaDec(l, m, 0.0, 0.0, ra, dec);
@@ -374,10 +381,8 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_shift_align_pad) {
   BOOST_REQUIRE_EQUAL(facet.GetCoords().size(), kExpectedPixels.size());
   for (size_t i = 0; i < kExpectedPixels.size(); ++i) {
     BOOST_CHECK_EQUAL(facet.GetPixels()[i], kExpectedPixels[i]);
-    BOOST_CHECK_CLOSE(facet.GetCoords()[i].ra, expected_coordinates[i].ra,
-                      1.0e-9);
-    BOOST_CHECK_CLOSE(facet.GetCoords()[i].dec, expected_coordinates[i].dec,
-                      1.0e-9);
+    BOOST_CHECK_CLOSE(facet.GetCoords()[i].ra, expected_coordinates[i].ra, 1.0e-9);
+    BOOST_CHECK_CLOSE(facet.GetCoords()[i].dec, expected_coordinates[i].dec, 1.0e-9);
   }
 
   {
@@ -385,8 +390,7 @@ BOOST_AUTO_TEST_CASE(constructor_boundingbox_shift_align_pad) {
     double dec;
     double l;
     double m;
-    aocommon::ImageCoordinates::XYToLM(21, 26, kScaleX, kScaleY, kImageSize,
-                                       kImageSize, l, m);
+    aocommon::ImageCoordinates::XYToLM(21, 26, kScaleX, kScaleY, kImageSize, kImageSize, l, m);
     l += data.l_shift;
     m += data.m_shift;
     aocommon::ImageCoordinates::LMToRaDec(l, m, 0.0, 0.0, ra, dec);
@@ -490,12 +494,10 @@ BOOST_AUTO_TEST_CASE(clip_top_right) {
   double m;
   double ra;
   double dec;
-  aocommon::ImageCoordinates::XYToLM(facet.Centroid().x, facet.Centroid().y,
-                                     kScale, kScale, kImageSize, kImageSize, l,
-                                     m);
+  aocommon::ImageCoordinates::XYToLM(facet.Centroid().x, facet.Centroid().y, kScale, kScale,
+                                     kImageSize, kImageSize, l, m);
 
-  aocommon::ImageCoordinates::LMToRaDec(l, m, phase_centre_ra, phase_centre_dec,
-                                        ra, dec);
+  aocommon::ImageCoordinates::LMToRaDec(l, m, phase_centre_ra, phase_centre_dec, ra, dec);
   BOOST_CHECK_CLOSE(facet.RA(), ra, 1e-6);
   BOOST_CHECK_CLOSE(facet.Dec(), dec, 1e-6);
 }
@@ -519,7 +521,7 @@ BOOST_AUTO_TEST_CASE(clip_bottom_left) {
   BOOST_CHECK_EQUAL(facet.Dec(), 0.01);
 }
 
-BOOST_AUTO_TEST_CASE(point_in_polygon) {
+BOOST_AUTO_TEST_CASE(contains_with_diamond_facet) {
   const Facet facet = CreateDiamondFacet();
 
   BOOST_CHECK(facet.Contains(PixelPosition(50, 50)));
@@ -533,54 +535,72 @@ BOOST_AUTO_TEST_CASE(point_in_polygon) {
   BOOST_CHECK(!facet.Contains(PixelPosition(50, 61)));
 }
 
+BOOST_AUTO_TEST_CASE(contains_with_triangular_facet) {
+  const Facet facet = CreateTriangleFacet();
+
+  BOOST_CHECK(facet.Contains(PixelPosition(58, 58)));
+  BOOST_CHECK(facet.Contains(PixelPosition(59, 59)));
+  BOOST_CHECK(!facet.Contains(PixelPosition(50, 50)));
+
+  // On the diagonal boundary:
+  for (size_t i = 1; i != 10; ++i) BOOST_CHECK(facet.Contains(PixelPosition(50 + i, 60 - i)));
+  // On the diagonal boundary, but on the end interval and therefore
+  // not part of this facet (would be part of a potential adjacent facet
+  // with the same boundary) :
+  BOOST_CHECK(!facet.Contains(PixelPosition(50, 60)));
+  BOOST_CHECK(!facet.Contains(PixelPosition(60, 50)));
+  BOOST_CHECK(!facet.Contains(PixelPosition(60, 60)));
+
+  // pixels to the left of the diagonal
+  for (size_t i = 0; i != 11; ++i) BOOST_CHECK(!facet.Contains(PixelPosition(49 + i, 60 - i)));
+}
+
 BOOST_AUTO_TEST_CASE(facet_bounding_boxes) {
   // Invalid padding
-  BOOST_CHECK_THROW(CreateRectangularFacet(0.99, 1, false, 0),
-                    std::invalid_argument);
+  BOOST_CHECK_THROW(CreateRectangularFacet(0.99, 1, false, 0), std::invalid_argument);
 
   // Invalid alignment
-  BOOST_CHECK_THROW(CreateRectangularFacet(1.0, 42, false, 0),
-                    std::invalid_argument);
+  BOOST_CHECK_THROW(CreateRectangularFacet(1.0, 42, false, 0), std::invalid_argument);
 
   // No padding, no alignment, no squaring.
-  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 0), {40, 30},
-                     {60, 70}, {40, 30}, {60, 70});
+  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 0), {40, 30}, {60, 70}, {40, 30},
+                     {60, 70});
 
   // Only enable padding.
-  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, false, 0), {40, 30},
-                     {60, 70}, {35, 20}, {65, 80});
+  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, false, 0), {40, 30}, {60, 70}, {35, 20},
+                     {65, 80});
 
   // Enable alignment, facet should not change
-  CheckBoundingBoxes(CreateRectangularFacet(1.0, 4, false, 0), {40, 30},
-                     {60, 70}, {40, 30}, {60, 70});
+  CheckBoundingBoxes(CreateRectangularFacet(1.0, 4, false, 0), {40, 30}, {60, 70}, {40, 30},
+                     {60, 70});
 
   // Only enable squaring.
-  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, true, 0), {30, 30},
-                     {70, 70}, {30, 30}, {70, 70});
+  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, true, 0), {30, 30}, {70, 70}, {30, 30},
+                     {70, 70});
 
   // Enable everything and use a non-power-of-two alignment.
-  CheckBoundingBoxes(CreateRectangularFacet(1.5, 25, true, 0), {25, 25},
-                     {75, 75}, {13, 13}, {88, 88});
+  CheckBoundingBoxes(CreateRectangularFacet(1.5, 25, true, 0), {25, 25}, {75, 75}, {13, 13},
+                     {88, 88});
 }
 
 BOOST_AUTO_TEST_CASE(feather_space) {
   // Add 5 extra pixels (everything fits inside the main image)
-  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 5), {35, 25},
-                     {65, 75}, {35, 25}, {65, 75});
+  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 5), {35, 25}, {65, 75}, {35, 25},
+                     {65, 75});
 
   // Add 35 extra pixels (for the trimmed bounding box: make sure space
   // is not added beyond the full image)
-  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 35), {5, 0},
-                     {95, 100}, {5, 0}, {95, 100}, {5, -5}, {95, 105});
+  CheckBoundingBoxes(CreateRectangularFacet(1.0, 1, false, 35), {5, 0}, {95, 100}, {5, 0},
+                     {95, 100}, {5, -5}, {95, 105});
 
   // Add 5 extra pixels with factor 1.5 padding. Padding should only change
   // the untrimmed bounding box.
-  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, false, 5), {35, 25},
-                     {65, 75}, {28, 13}, {72, 87}, {35, 25}, {65, 75});
+  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, false, 5), {35, 25}, {65, 75}, {28, 13},
+                     {72, 87}, {35, 25}, {65, 75});
 
   // Add 5 extra pixels and request square bounding box.
-  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, true, 5), {25, 25},
-                     {75, 75}, {13, 13}, {87, 87}, {25, 25}, {75, 75});
+  CheckBoundingBoxes(CreateRectangularFacet(1.5, 1, true, 5), {25, 25}, {75, 75}, {13, 13},
+                     {87, 87}, {25, 25}, {75, 75});
 }
 
 BOOST_AUTO_TEST_CASE(horizontal_intersections_rectangle) {
@@ -649,10 +669,6 @@ BOOST_AUTO_TEST_CASE(horizontal_intersections_clipped_facet) {
 
 BOOST_AUTO_TEST_CASE(horizontal_intersections_concave_facet) {
   Facet facet = CreateConcaveFacet();
-#ifdef HAVE_BOOST_LT_166
-  // Intersections for concave facet not supported
-  BOOST_CHECK_THROW(CheckIntersections(facet, 30, {}), std::runtime_error);
-#else
   // Specified y is at bottom of facet
   CheckIntersections(facet, 30, {});
 
@@ -663,27 +679,22 @@ BOOST_AUTO_TEST_CASE(horizontal_intersections_concave_facet) {
   CheckIntersections(facet, 50, {std::make_pair(30, 70)});
 
   // Halfway "concave facets"
-  CheckIntersections(facet, 55,
-                     {std::make_pair(35, 45), std::make_pair(55, 65)});
+  CheckIntersections(facet, 55, {std::make_pair(35, 45), std::make_pair(55, 65)});
 
   // Just below max-y vertices
-  CheckIntersections(facet, 59,
-                     {std::make_pair(39, 41), std::make_pair(59, 61)});
+  CheckIntersections(facet, 59, {std::make_pair(39, 41), std::make_pair(59, 61)});
 
   // Empty at top
   CheckIntersections(facet, 60, {});
   BOOST_CHECK_EQUAL(facet.Centroid(), PixelPosition(50, 46));
-#endif
 }
 
 BOOST_AUTO_TEST_CASE(facet_continuity) {
   std::pair<Facet, Facet> facets = CreateConnectedFacets();
 
   for (int y = 0; y != 8; ++y) {
-    std::vector<std::pair<int, int>> isects1 =
-        facets.first.HorizontalIntersections(y);
-    std::vector<std::pair<int, int>> isects2 =
-        facets.second.HorizontalIntersections(y);
+    std::vector<std::pair<int, int>> isects1 = facets.first.HorizontalIntersections(y);
+    std::vector<std::pair<int, int>> isects2 = facets.second.HorizontalIntersections(y);
 
     BOOST_CHECK_EQUAL(isects1[0].first, 0u);
     BOOST_CHECK_EQUAL(isects2[0].second, 16u);
@@ -823,14 +834,43 @@ BOOST_AUTO_TEST_CASE(serialization) {
   BOOST_CHECK_EQUAL(output.Dec(), kDec);
   BOOST_CHECK_EQUAL(input.Centroid(), output.Centroid());
   BOOST_CHECK_EQUAL(output.DirectionLabel(), kDirection);
-  BOOST_CHECK_EQUAL(input.GetTrimmedBoundingBox().Min(),
-                    output.GetTrimmedBoundingBox().Min());
-  BOOST_CHECK_EQUAL(input.GetTrimmedBoundingBox().Max(),
-                    output.GetTrimmedBoundingBox().Max());
-  BOOST_CHECK_EQUAL(input.GetUntrimmedBoundingBox().Min(),
-                    output.GetUntrimmedBoundingBox().Min());
-  BOOST_CHECK_EQUAL(input.GetUntrimmedBoundingBox().Max(),
-                    output.GetUntrimmedBoundingBox().Max());
+  BOOST_CHECK_EQUAL(input.GetTrimmedBoundingBox().Min(), output.GetTrimmedBoundingBox().Min());
+  BOOST_CHECK_EQUAL(input.GetTrimmedBoundingBox().Max(), output.GetTrimmedBoundingBox().Max());
+  BOOST_CHECK_EQUAL(input.GetUntrimmedBoundingBox().Min(), output.GetUntrimmedBoundingBox().Min());
+  BOOST_CHECK_EQUAL(input.GetUntrimmedBoundingBox().Max(), output.GetUntrimmedBoundingBox().Max());
+}
+
+BOOST_AUTO_TEST_CASE(find_facet) {
+  const Facet facet1 = CreateDiamondFacet(-25, 0);
+  const Facet facet2 = CreateDiamondFacet(25, 0);
+
+  const std::array<const Facet*, 2> facets{&facet1, &facet2};
+
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(25, 50)), 0);
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(75, 50)), 1);
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(50, 50)), facets.size());
+}
+
+BOOST_AUTO_TEST_CASE(find_facet_with_correct_hint) {
+  const Facet facet1 = CreateDiamondFacet(-25, 0);
+  const Facet facet2 = CreateDiamondFacet(25, 0);
+
+  const std::array<const Facet*, 2> facets{&facet1, &facet2};
+
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(25, 50), 0), 0);
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(75, 50), 1), 1);
+}
+
+BOOST_AUTO_TEST_CASE(find_facet_with_incorrect_hint) {
+  const Facet facet1 = CreateDiamondFacet(-25, 0);
+  const Facet facet2 = CreateDiamondFacet(25, 0);
+
+  const std::array<const Facet*, 2> facets{&facet1, &facet2};
+
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(25, 50), 1), 0);
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(75, 50), 0), 1);
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(50, 50), 0), facets.size());
+  BOOST_CHECK_EQUAL(FindFacet(facets, PixelPosition(50, 50), 1), facets.size());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -6,6 +6,23 @@
 #include <dlfcn.h>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+
+/**
+ * @internal
+ * Resolves the openblas_get_config function from the dynamic library and returns the
+ * configuration string.
+ *
+ * @return The OpenBLAS configuration string, or nullptr if the function could not be found.
+ */
+inline const char* resolve_and_get_openblas_config() {
+  // Ask the dynamic linker to lookup the openblas_get_config() function.
+  char* (*openblas_get_config)(void) =
+      reinterpret_cast<char* (*)(void)>(dlsym(RTLD_DEFAULT, "openblas_get_config"));
+  if (!openblas_get_config) return nullptr;
+
+  return openblas_get_config();
+}
 
 /**
  * Detect if OpenBLAS is linked to the application and determine the version
@@ -16,17 +33,15 @@
  */
 inline int get_openblas_version() {
   // Ask the dynamic linker to lookup the openblas_get_config() function.
-  char* (*openblas_get_config)(void) = reinterpret_cast<char* (*)(void)>(
-      dlsym(RTLD_DEFAULT, "openblas_get_config"));
-  if (!openblas_get_config) return -1;
+  const char* config = resolve_and_get_openblas_config();
+  if (!config) return -1;
 
   // The config should contain a version string like "OpenBLAS 0.3.18"
   // Old OpenBLAS versions do not have a version in their config.
   int major = 0;
   int minor = 0;
   int patch = 0;
-  const int assigned = std::sscanf(openblas_get_config(), "OpenBLAS %d.%d.%d",
-                                   &major, &minor, &patch);
+  const int assigned = std::sscanf(config, "OpenBLAS %d.%d.%d", &major, &minor, &patch);
   if (assigned != 3) return -2;
 
   return major * 10000 + minor * 100 + patch;
@@ -41,8 +56,8 @@ inline int get_openblas_version() {
  */
 inline void check_openblas_multithreading() {
   // Ask the dynamic linker to lookup the openblas_get_parallel() function.
-  int (*openblas_get_parallel)(void) = reinterpret_cast<int (*)(void)>(
-      dlsym(RTLD_DEFAULT, "openblas_get_parallel"));
+  int (*openblas_get_parallel)(void) =
+      reinterpret_cast<int (*)(void)>(dlsym(RTLD_DEFAULT, "openblas_get_parallel"));
   // If the lookup failed, the application does not use OpenBLAS, so there is
   // no need for further checks.
   if (!openblas_get_parallel) return;
@@ -66,14 +81,20 @@ inline void check_openblas_multithreading() {
             "multi-threaded environments.\n" +
             please);
       } else {
-        // OpenBLAS may support locking, but typically does not.
-        // Unfortunately there is no means of checking if OpenBLAS supports
-        // locking, so assume that the library is bad.
-        throw std::runtime_error(
-            "This software was linked to a single-threaded version of "
-            "OpenBLAS, which typically does not support multi-threaded "
-            "environments.\n" +
-            please);
+        // If locking is enabled, this is visible in the config
+        const char* config = resolve_and_get_openblas_config();
+        if (config == nullptr) {
+          throw std::logic_error("openblas_get_config: nullptr returned");
+        };
+
+        std::string_view config_view(config);
+        if (config_view.find("USE_LOCKING") == std::string_view::npos) {
+          throw std::runtime_error(
+              "This software was linked to a single-threaded version of OpenBLAS "
+              "which has been configured without locking and is consequently not thread safe. "
+              "Please use an OpenBLAS version with locking enabled or with multi-threading "
+              "enabled");
+        }
       }
 
       break;

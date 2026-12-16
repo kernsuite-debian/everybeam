@@ -4,9 +4,8 @@
 #ifndef EVERYBEAM_SKAMIDBEAM_SKAMIDANALYTICALRESPONSE_H_
 #define EVERYBEAM_SKAMIDBEAM_SKAMIDANALYTICALRESPONSE_H_
 
+#include "../common/types.h"
 #include "skamidresponse.h"
-
-#include <complex>
 
 namespace everybeam {
 namespace skamidbeam {
@@ -15,10 +14,9 @@ namespace skamidbeam {
  * for a SKA-MID dish.
  *
  */
-class SkaMidAnalyticalResponse final : public SkaMidResponse {
+class EVERYBEAM_VISIBLE SkaMidAnalyticalResponse final : public SkaMidResponse {
  public:
-  [[gnu::visibility("default")]] SkaMidAnalyticalResponse(double diameter,
-                                                          double blockage);
+  SkaMidAnalyticalResponse(double diameter, double blockage);
 
   void Render(std::complex<float>* aterm, size_t width, size_t height,
               double pixel_scale_x, double pixel_scale_y,

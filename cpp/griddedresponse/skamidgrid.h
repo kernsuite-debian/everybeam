@@ -8,27 +8,21 @@
 
 #include "dishgrid.h"
 #include "../elementresponse.h"
+#include "../skamidbeam/skamidresponse.h"
+#include "../telescope/skamid.h"
 
 namespace everybeam {
-
-namespace skamidbeam {
-class SkaMidResponse;
-}
-
 namespace griddedresponse {
 
 class SkaMidGrid final : public DishGrid {
  public:
-  SkaMidGrid(const telescope::Telescope* telescope_ptr,
-             const aocommon::CoordinateSystem coordinate_system,
-             ElementResponseModel element_response_model);
+  SkaMidGrid(const telescope::SkaMid& ska_mid,
+             const aocommon::CoordinateSystem coordinate_system);
 
   void Response(BeamMode beam_mode, std::complex<float>* buffer, double time,
                 double frequency, size_t station_idx, size_t field_id) override;
 
  private:
-  ElementResponseModel element_response_model_;
-
   std::unique_ptr<everybeam::skamidbeam::SkaMidResponse> ska_mid_response_;
 };
 }  // namespace griddedresponse

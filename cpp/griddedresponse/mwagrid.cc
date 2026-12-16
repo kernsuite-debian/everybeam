@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mwagrid.h"
-#include "../telescope/mwa.h"
 
 #include <aocommon/imagecoordinates.h>
 
-#include <casacore/measures/Measures/MEpoch.h>
-#include <casacore/measures/Measures/MEpoch.h>
+#include <casacore/measures/Measures/MCDirection.h>
+#include <casacore/measures/Measures/MCPosition.h>
 #include <casacore/measures/Measures/MDirection.h>
+#include <casacore/measures/Measures/MEpoch.h>
 
-#include <memory>
+#include "../telescope/mwa.h"
 
 using everybeam::mwabeam::TileBeam2016;
 
@@ -53,18 +53,17 @@ void MWAGrid::Response(BeamMode /* beam_mode */, std::complex<float>* buffer,
       aocommon::MC2x2 gain;
       tile_beam_->ArrayResponse(ra, dec, j2000_ref, j2000_to_hadecref,
                                 j2000_to_azelgeoref, arr_latitude, frequency,
-                                gain.Data());
+                                gain);
       gain.AssignTo(buffer_ptr);
-      buffer_ptr += 4;
+      buffer_ptr += 4;  // An aocommon::MC2x2 has 4 complex doubles.
     }
   }
 }
 
-void MWAGrid::MakeIntegratedSnapshot(BeamMode beam_mode,
-                                     std::vector<aocommon::HMC4x4>& matrices,
-                                     double time, double frequency,
-                                     size_t field_id,
-                                     const double* baseline_weights_interval) {
+void MWAGrid::MakeIntegratedCorrectionSnapshot(
+    BeamMode beam_mode, std::vector<aocommon::HMC4x4>& matrices, double time,
+    double frequency, size_t field_id, const double* baseline_weights_interval,
+    bool square_mueller) {
   const size_t n_stations = telescope_->GetNrStations();
   aocommon::UVector<std::complex<float>> buffer_undersampled(
       GetStationBufferSize(n_stations));
@@ -86,9 +85,16 @@ void MWAGrid::MakeIntegratedSnapshot(BeamMode beam_mode,
 
       // Mueller matrix constant for all baselines, so just compute once for
       // each individual pixel
-      matrices[y * width_ + x] =
-          aocommon::HMC4x4::KroneckerProduct(A.HermTranspose().Transpose(), A) *
-          snapshot_weight;
+      if (square_mueller) {
+        matrices[y * width_ + x] =
+            aocommon::HMC4x4::KroneckerProduct(A.HermTranspose().Transpose(), A)
+                .Square() *
+            snapshot_weight;
+      } else {
+        matrices[y * width_ + x] = aocommon::HMC4x4::KroneckerProduct(
+                                       A.HermTranspose().Transpose(), A) *
+                                   snapshot_weight;
+      }
     }
   }
 }

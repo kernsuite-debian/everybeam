@@ -1,10 +1,10 @@
 #include "klfitter.h"
 
-#include <xtensor/xadapt.hpp>
-#include <xtensor/xio.hpp>
+#include <xtensor/containers/xadapt.hpp>
+#include <xtensor/core/xvectorize.hpp>
+#include <xtensor/io/xio.hpp>
 #include <xtensor-blas/xlinalg.hpp>
 #include <xtensor-fftw/basic.hpp>
-#include <xtensor/xvectorize.hpp>
 
 namespace everybeam {
 namespace aterms {

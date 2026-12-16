@@ -4,7 +4,7 @@
 #------------------------------------------------------------------------------
 # CMake file for compiling a comparison between OSKAR and EveryBeam
 add_executable(make_element_response_image make_element_response_image.cpp)
-target_link_libraries(make_element_response_image oskar)
+target_link_libraries(make_element_response_image everybeam)
 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/telescope.tm/layout.txt"
      DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/telescope.tm")

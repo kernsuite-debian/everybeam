@@ -15,7 +15,7 @@ using everybeam::pointresponse::PointResponse;
 using everybeam::telescope::MWA;
 
 MWA::MWA(const casacore::MeasurementSet& ms, const Options& options)
-    : Telescope(ms, options) {
+    : Telescope(ms.antenna().nrow(), options) {
   if (GetNrStations() == 0) {
     throw std::runtime_error("No antennae in set");
   }

@@ -10,22 +10,18 @@
 
 namespace everybeam {
 
-std::shared_ptr<Antenna> BeamFormerIdenticalAntennas::Clone() const {
-  auto beamformer_clone = std::make_shared<BeamFormerIdenticalAntennas>(
-      coordinate_system_, phase_reference_position_);
-  beamformer_clone->antennas_ = antennas_;
-  return beamformer_clone;
-}
-
-aocommon::MC2x2 BeamFormerIdenticalAntennas::LocalResponse(
-    const ElementResponse& element_response, real_t time, real_t freq,
+void BeamFormerIdenticalAntennas::LocalResponse(
+    aocommon::MC2x2* result, const ElementResponse& element_response,
+    double time, const std::span<const double>& freqs,
     const vector3r_t& direction, const Options& options) const {
-  std::shared_ptr<Antenna> antenna = antennas_[0];
+  const Antenna& antenna = GetAntenna(0);
 
-  aocommon::MC2x2 antenna_response =
-      antenna->Response(element_response, time, freq, direction, options);
-  aocommon::MC2x2Diag array_factor =
-      LocalArrayFactor(time, freq, direction, options);
-  return array_factor * antenna_response;
+  antenna.Response(result, element_response, time, freqs, direction, options);
+  std::vector<aocommon::MC2x2Diag> array_factor(freqs.size());
+  LocalArrayFactor(array_factor.data(), time, freqs, direction, options);
+
+  for (size_t f = 0; f < freqs.size(); f++) {
+    result[f] = array_factor[f] * result[f];
+  }
 }
 }  // namespace everybeam

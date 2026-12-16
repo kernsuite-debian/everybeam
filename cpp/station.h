@@ -11,10 +11,9 @@
 
 #include "elementresponse.h"
 #include "antenna.h"
+#include "beammode.h"
 #include "beamformer.h"
-#include "coords/itrfdirection.h"
 #include "common/types.h"
-#include "correctionmode.h"
 #include "options.h"
 #include <memory>
 #include <vector>
@@ -24,7 +23,7 @@
 
 namespace everybeam {
 
-class [[gnu::visibility("default")]] Station {
+class EVERYBEAM_VISIBLE Station final {
  public:
   /*!
    *  \brief Construct a new Station instance.
@@ -36,10 +35,10 @@ class [[gnu::visibility("default")]] Station {
           const Options& options = Options());
 
   //! Return the name of the station.
-  const std::string& GetName() const;
+  const std::string& GetName() const { return name_; }
 
   //! Return the position of the station (ITRF, m).
-  const vector3r_t& GetPosition() const;
+  const vector3r_t& GetPosition() const { return position_; }
 
   /*!
    *  \brief Set the phase reference position. This is the position where the
@@ -51,11 +50,13 @@ class [[gnu::visibility("default")]] Station {
    *  reference position. Use this method to set the phase reference position
    *  explicitly when this assumption is false.
    */
-  void SetPhaseReference(const vector3r_t& reference);
+  void SetPhaseReference(const vector3r_t& reference) {
+    phase_reference_ = reference;
+  }
 
   //! Return the phase reference position (ITRF, m). \see
   //! Station::setPhaseReference()
-  const vector3r_t& GetPhaseReference() const;
+  const vector3r_t& GetPhaseReference() const { return phase_reference_; }
 
   /**
    *  \brief Compute the full response of the station for a plane wave of
@@ -64,14 +65,19 @@ class [[gnu::visibility("default")]] Station {
    *  %tile beam former steered towards \p tile0. For LBA stations, \p tile0
    *  has no effect.
    *
+   *  \param result A buffer of size freqs that contains the computed %station
+   *  responses.
    *  \param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
-   *  \param freq Frequency of the plane wave (Hz).
+   *  \param freqs Frequencies of the plane wave (Hz).
    *  \param direction Direction of arrival (ITRF, m).
-   *  \param freq0 %Station beam former reference frequency (Hz).
+   *  \param reference_freqs %Station beam former reference frequencies (Hz).
+   *  Must be the same size as freqs.
    *  \param station0 %Station beam former reference direction (ITRF, m).
    *  \param tile0 Tile beam former reference direction (ITRF, m).
+   *  \param tile0 Tile beam former reference direction (ITRF, m).
    *  \param rotate Boolean deciding if paralactic rotation should be applied.
-   *  \return Jones matrix that represents the %station response.
+   *  \param ncp Pre-computed NCP value for the given time. Only used when
+   *  rotate is true.
    *
    *  For any given sub-band, the (%LOFAR) station beam former computes weights
    *  for a single reference frequency. Usually, this reference frequency is
@@ -86,32 +92,43 @@ class [[gnu::visibility("default")]] Station {
    *  point \e from the ground \e towards the direction from which the plane
    *  wave arrives.
    */
-  aocommon::MC2x2 Response(real_t time, real_t freq,
-                           const vector3r_t& direction, real_t freq0,
+  void Response(aocommon::MC2x2* result, double time,
+                std::span<const double> freqs, const vector3r_t& direction,
+                std::span<const double> reference_freqs,
+                const vector3r_t& station0, const vector3r_t& tile0,
+                const bool rotate, const vector3r_t& ncp) const;
+
+  aocommon::MC2x2 Response(double time, double freq,
+                           const vector3r_t& direction, double freq0,
                            const vector3r_t& station0, const vector3r_t& tile0,
-                           const bool rotate = true) const;
+                           const bool rotate, const vector3r_t& ncp) const {
+    aocommon::MC2x2 result;
+    Response(&result, time, std::span(&freq, 1), direction,
+             std::span(&freq0, 1), station0, tile0, rotate, ncp);
+    return result;
+  }
 
   /**
    * \brief This method is similar to the above Response() function, but adds
    * parameter \p mode to request the response for a specific mode.
-   * \see CorrectionMode.
+   * \see BeamMode.
    */
-  aocommon::MC2x2 Response(CorrectionMode mode, real_t time, real_t freq,
-                           const vector3r_t& direction, real_t freq0,
+  void Response(aocommon::MC2x2* result, BeamMode mode, double time,
+                std::span<const double> freqs, const vector3r_t& direction,
+                std::span<const double> reference_freqs,
+                const vector3r_t& station0, const vector3r_t& tile0,
+                const bool is_local, const bool rotate,
+                const vector3r_t& ncp) const;
+
+  aocommon::MC2x2 Response(BeamMode mode, double time, double freq,
+                           const vector3r_t& direction, double freq0,
                            const vector3r_t& station0, const vector3r_t& tile0,
-                           const bool is_local = false,
-                           const bool rotate = true) const {
-    switch (mode) {
-      case CorrectionMode::kNone:
-        return aocommon::MC2x2::Unity();
-      case CorrectionMode::kFull:
-        return Response(time, freq, direction, freq0, station0, tile0, rotate);
-      case CorrectionMode::kArrayFactor:
-        return ArrayFactor(time, freq, direction, freq0, station0, tile0);
-      case CorrectionMode::kElement:
-        return ComputeElementResponse(time, freq, direction, is_local, rotate);
-    }
-    throw std::runtime_error("Invalid mode");
+                           const bool is_local, const bool rotate,
+                           const vector3r_t& ncp) const {
+    aocommon::MC2x2 result;
+    Response(&result, mode, time, std::span(&freq, 1), direction,
+             std::span(&freq0, 1), station0, tile0, is_local, rotate, ncp);
+    return result;
   }
 
   /*!
@@ -121,14 +138,15 @@ class [[gnu::visibility("default")]] Station {
    *  the analog %tile beam former steered towards \p tile0. For LBA stations,
    *  \p tile0 has no effect.
    *
+   *  \param result A buffer of size freqs that contains the computed array
+   *  factors.
    *  \param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
-   *  \param freq Frequency of the plane wave (Hz).
+   *  \param freqs Frequencies of the plane wave (Hz).
    *  \param direction Direction of arrival (ITRF, m).
-   *  \param freq0 %Station beam former reference frequency (Hz).
+   *  \param reference_freqs %Station beam former reference frequencies (Hz).
+   *  Must be the same size as freqs.
    *  \param station0 %Station beam former reference direction (ITRF, m).
    *  \param tile0 Tile beam former reference direction (ITRF, m).
-   *  \param rotate Boolean deciding if paralactic rotation should be applied.
-   *  \return A diagonal matrix with the array factor of the X and Y antennae.
    *
    *  For any given sub-band, the (%LOFAR) station beam former computes weights
    *  for a single reference frequency. Usually, this reference frequency is
@@ -143,9 +161,10 @@ class [[gnu::visibility("default")]] Station {
    *  point \e from the ground \e towards the direction from which the plane
    *  wave arrives.
    */
-  aocommon::MC2x2Diag ArrayFactor(
-      real_t time, real_t freq, const vector3r_t& direction, real_t freq0,
-      const vector3r_t& station0, const vector3r_t& tile0) const;
+  void ArrayFactor(aocommon::MC2x2Diag* result, double time,
+                   std::span<const double> freqs, const vector3r_t& direction,
+                   std::span<const double> reference_freqs,
+                   const vector3r_t& station0, const vector3r_t& tile0) const;
 
   /*!
    *  \name Convenience member functions
@@ -167,18 +186,20 @@ class [[gnu::visibility("default")]] Station {
    *  \param freq0 %Station beam former reference frequency (Hz).
    *  \param station0 %Station beam former reference direction (ITRF, m).
    *  \param tile0 Tile beam former reference direction (ITRF, m).
-   *  \param rotate Boolean deciding if paralactic rotation should be applied.
    *  \param buffer Output iterator with room for \p count instances of type
    *  ::aocommon::MC2x2.
+   *  \param rotate Boolean deciding if parallactic rotation should be applied.
+   *  \param ncp Pre-computed NCP value for the given time. Only used when
+   *  rotate is true.
    *
-   *  \see response(real_t time, real_t freq, const vector3r_t &direction,
-   *  real_t freq0, const vector3r_t &station0, const vector3r_t &tile0) const
+   *  \see response(double time, double freq, const vector3r_t &direction,
+   *  double freq0, const vector3r_t &station0, const vector3r_t &tile0) const
    */
   template <typename T, typename U>
-  void Response(unsigned int count, real_t time, T freq,
-                const vector3r_t& direction, real_t freq0,
+  void Response(unsigned int count, double time, T freq,
+                const vector3r_t& direction, double freq0,
                 const vector3r_t& station0, const vector3r_t& tile0, U buffer,
-                const bool rotate = true) const;
+                const bool rotate, const vector3r_t& ncp) const;
 
   /*!
    *  \brief Convenience method to compute the array factor of the station for
@@ -192,16 +213,15 @@ class [[gnu::visibility("default")]] Station {
    *  \param freq0 %Station beam former reference frequency (Hz).
    *  \param station0 %Station beam former reference direction (ITRF, m).
    *  \param tile0 Tile beam former reference direction (ITRF, m).
-   *  \param rotate Boolean deciding if paralactic rotation should be applied.
    *  \param buffer Output iterator with room for \p count instances of type
    *  ::aocommon::MC2x2.
    *
-   *  \see ArrayFactor(real_t time, real_t freq, const vector3r_t &direction,
-   *  real_t freq0, const vector3r_t &station0, const vector3r_t &tile0) const
+   *  \see ArrayFactor(double time, double freq, const vector3r_t &direction,
+   *  double freq0, const vector3r_t &station0, const vector3r_t &tile0) const
    */
   template <typename T, typename U>
-  void ArrayFactor(unsigned int count, real_t time, T freq,
-                   const vector3r_t& direction, real_t freq0,
+  void ArrayFactor(unsigned int count, double time, T freq,
+                   const vector3r_t& direction, double freq0,
                    const vector3r_t& station0, const vector3r_t& tile0,
                    U buffer) const;
 
@@ -218,18 +238,20 @@ class [[gnu::visibility("default")]] Station {
    *  frequencies (Hz) of length \p count.
    *  \param station0 %Station beam former reference direction (ITRF, m).
    *  \param tile0 Tile beam former reference direction (ITRF, m).
-   *  \param rotate Boolean deciding if paralactic rotation should be applied.
    *  \param buffer Output iterator with room for \p count instances of type
    *  ::aocommon::MC2x2.
+   *  \param rotate Boolean deciding if paralactic rotation should be applied.
+   *  \param ncp Pre-computed NCP value for the given time. Only used when
+   *  rotate is true.
    *
-   *  \see response(real_t time, real_t freq, const vector3r_t &direction,
-   *  real_t freq0, const vector3r_t &station0, const vector3r_t &tile0) const
+   *  \see response(double time, double freq, const vector3r_t &direction,
+   *  double freq0, const vector3r_t &station0, const vector3r_t &tile0) const
    */
   template <typename T, typename U>
-  void Response(unsigned int count, real_t time, T freq,
+  void Response(unsigned int count, double time, T freq,
                 const vector3r_t& direction, T freq0,
                 const vector3r_t& station0, const vector3r_t& tile0, U buffer,
-                const bool rotate = true) const;
+                const bool rotate, const vector3r_t& ncp) const;
 
   /*!
    *  \brief Convenience method to compute the array factor of the station for
@@ -247,14 +269,14 @@ class [[gnu::visibility("default")]] Station {
    *  \param buffer Output iterator with room for \p count instances of type
    *  ::aocommon::MC2x2.
    *
-   *  \see ArrayFactor(real_t time, real_t freq, const vector3r_t &direction,
-   *  real_t freq0, const vector3r_t &station0, const vector3r_t &tile0) const
+   *  \see ArrayFactor(double time, double freq, const vector3r_t &direction,
+   *  double freq0, const vector3r_t &station0, const vector3r_t &tile0) const
    */
   template <typename T, typename U>
-  void ArrayFactor(
-      unsigned int count, real_t time, T freq, const vector3r_t& direction,
-      T freq0, const vector3r_t& station0, const vector3r_t& tile0, U buffer)
-      const;
+  void ArrayFactor(unsigned int count, double time, T freq,
+                   const vector3r_t& direction, T freq0,
+                   const vector3r_t& station0, const vector3r_t& tile0,
+                   U buffer) const;
 
   // @}
 
@@ -266,6 +288,7 @@ class [[gnu::visibility("default")]] Station {
   /**
    * @brief Compute the Jones matrix for the element response
    *
+   * @param result Output pointer for the Jones matrix for the element response.
    * @param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
    * @param freq Frequency of the plane wave (Hz).
    * @param direction Direction of arrival. If is_local is true: (ENU, m) else
@@ -274,65 +297,63 @@ class [[gnu::visibility("default")]] Station {
    * system (false).
    * @param id Element id
    * @param rotate Boolean deciding if paralactic rotation should be applied.
-   * @return aocommon::MC2x2 Jones matrix of element response
+   * @param ncp Pre-computed NCP value for the given time. Only used when
+   * rotate is true.
    */
-  aocommon::MC2x2 ComputeElementResponse(real_t time, real_t freq,
-                                         const vector3r_t& direction, size_t id,
-                                         bool is_local, bool rotate) const;
+  void ComputeElementResponse(aocommon::MC2x2* result, double time,
+                              std::span<const double> freqs,
+                              const vector3r_t& direction, size_t id,
+                              bool is_local, bool rotate,
+                              const vector3r_t& ncp) const;
 
   /**
    * @brief Compute the Jones matrix for the element response
    *
+   * @param result Output pointer for the Jones matrix for the element response.
    * @param time Time, modified Julian date, UTC, in seconds (MJD(UTC), s).
-   * @param freq Frequency of the plane wave (Hz).
+   * @param freq Frequencies of the plane wave (Hz).
    * @param direction Direction of arrival. If is_local is true: (ENU, m) else
    * direction vector in global coord system is assumed.
    * @param is_local Use local east-north-up system (true) or global coordinate
    * system (false).
    * @param rotate Boolean deciding if paralactic rotation should be applied.
-   * @return aocommon::MC2x2 Jones matrix of element response
+   * @param ncp Pre-computed NCP value for the given time. Only used when
+   * rotate is true.
    */
-  aocommon::MC2x2 ComputeElementResponse(real_t time, real_t freq,
-                                         const vector3r_t& direction,
-                                         bool is_local, bool rotate) const;
+  void ComputeElementResponse(aocommon::MC2x2* result, double time,
+                              std::span<const double> freqs,
+                              const vector3r_t& direction, bool is_local,
+                              bool rotate, const vector3r_t& ncp) const;
 
-  //! Specialized implementation of response function.
-  aocommon::MC2x2 Response(real_t time, real_t freq,
-                           const vector3r_t& direction) const {
-    return antenna_->Response(*element_response_, time, freq, direction);
+  /** Specialized implementation of response function. */
+  void Response(aocommon::MC2x2* result, double time,
+                std::span<const double> freqs,
+                const vector3r_t& direction) const {
+    antenna_->Response(result, *element_response_, time, freqs, direction);
   }
 
-  //! Set antenna attribute, usually a BeamFormer, but can also be an Element
-  void SetAntenna(std::shared_ptr<Antenna> antenna);
+  /** Set the antenna. It is usually a BeamFormer but can also be an Element. */
+  void SetAntenna(std::unique_ptr<Antenna> antenna);
+  const Antenna& GetAntenna() const { return *antenna_; }
 
-  std::shared_ptr<Antenna> GetAntenna() const { return antenna_; }
+  /**
+   * Compute the NCP vector for the given time. This vector should be passed
+   * to Response and ComputeElementResponse when the rotate option is true.
+   * This way the NCP vector is only computed once for a given time,
+   * instead of in each Response and ComputeElementResponse call.
+   */
+  static vector3r_t Ncp(double time);
 
  private:
-  vector3r_t NCP(real_t time) const;
-  vector3r_t NCPPol0(real_t time) const;
-
   std::string name_;
   vector3r_t position_;
-  Options options_;
   vector3r_t phase_reference_;
   std::shared_ptr<const ElementResponse> element_response_;
-  // element_ either refers to antenna_ or an Element inside antenna_.
-  // Besides Station, no one has (shared) ownership of antenna_.
-  std::shared_ptr<Element> element_;
-  std::shared_ptr<Antenna> antenna_;
-
-  coords::ITRFDirection ncp_;
-  /** Reference direction for NCP observations.
-   *
-   * NCP pol0 is the direction used as reference in the coordinate system
-   * when the target direction is close to/at the NCP. The regular coordinate
-   * system rotates local east to that defined with respect to the NCP,
-   * which is undefined at the NCP.
-   * It is currently defined as ITRF position (1.0, 0.0, 0.0).
-   *
-   * Added by Maaijke Mevius, December 2018.
-   */
-  coords::ITRFDirection ncp_pol0_;
+  /** Element for use in ComputeElementResponse. */
+  std::unique_ptr<Element> element_;
+  bool all_elements_have_equal_transformations_;
+  /** Top-level Antenna object, usually a BeamFormer. */
+  std::unique_ptr<Antenna> antenna_;
 };
 
 // ------------------------------------------------------------------------- //
@@ -340,19 +361,20 @@ class [[gnu::visibility("default")]] Station {
 // ------------------------------------------------------------------------- //
 
 template <typename T, typename U>
-void Station::Response(unsigned int count, real_t time, T freq,
-                       const vector3r_t& direction, real_t freq0,
+void Station::Response(unsigned int count, double time, T freq,
+                       const vector3r_t& direction, double freq0,
                        const vector3r_t& station0, const vector3r_t& tile0,
-                       U buffer, const bool rotate) const {
+                       U buffer, const bool rotate,
+                       const vector3r_t& ncp) const {
   for (unsigned int i = 0; i < count; ++i) {
     *buffer++ =
-        Response(time, *freq++, direction, freq0, station0, tile0, rotate);
+        Response(time, *freq++, direction, freq0, station0, tile0, rotate, ncp);
   }
 }
 
 template <typename T, typename U>
-void Station::ArrayFactor(unsigned int count, real_t time, T freq,
-                          const vector3r_t& direction, real_t freq0,
+void Station::ArrayFactor(unsigned int count, double time, T freq,
+                          const vector3r_t& direction, double freq0,
                           const vector3r_t& station0, const vector3r_t& tile0,
                           U buffer) const {
   for (unsigned int i = 0; i < count; ++i) {
@@ -361,18 +383,19 @@ void Station::ArrayFactor(unsigned int count, real_t time, T freq,
 }
 
 template <typename T, typename U>
-void Station::Response(unsigned int count, real_t time, T freq,
+void Station::Response(unsigned int count, double time, T freq,
                        const vector3r_t& direction, T freq0,
                        const vector3r_t& station0, const vector3r_t& tile0,
-                       U buffer, const bool rotate) const {
+                       U buffer, const bool rotate,
+                       const vector3r_t& ncp) const {
   for (unsigned int i = 0; i < count; ++i) {
-    *buffer++ =
-        Response(time, *freq++, direction, *freq0++, station0, tile0, rotate);
+    *buffer++ = Response(time, *freq++, direction, *freq0++, station0, tile0,
+                         rotate, ncp);
   }
 }
 
 template <typename T, typename U>
-void Station::ArrayFactor(unsigned int count, real_t time, T freq,
+void Station::ArrayFactor(unsigned int count, double time, T freq,
                           const vector3r_t& direction, T freq0,
                           const vector3r_t& station0, const vector3r_t& tile0,
                           U buffer) const {

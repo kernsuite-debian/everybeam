@@ -12,14 +12,13 @@
 #include <complex>
 #include <math.h>
 
-using aocommon::CoordinateSystem;
 using everybeam::aterms::FourierFittingATerm;
 
 BOOST_AUTO_TEST_SUITE(tfourierfittingaterm)
 
 // Convenience method to convert pixel coordinates to lm coordinates
 std::vector<std::pair<float, float>> ConvertXYToLM(
-    CoordinateSystem coord_system) {
+    aocommon::CoordinateSystem coord_system) {
   std::vector<std::pair<float, float>> result;
   for (size_t y = 0; y < coord_system.height; ++y) {
     for (size_t x = 0; x < coord_system.width; ++x) {
@@ -46,8 +45,8 @@ BOOST_AUTO_TEST_CASE(calculate) {
   double dl(3.5 * M_PI / 180. / width), dm(3.5 * M_PI / 180. / height),
       shift_l(0.), shift_m(0.);
 
-  CoordinateSystem coord_system = {width, height, ra,      dec,
-                                   dl,    dm,     shift_l, shift_m};
+  aocommon::CoordinateSystem coord_system = {width, height, ra,      dec,
+                                             dl,    dm,     shift_l, shift_m};
 
   const int support = 3;
   FourierFittingATerm fourierfittingaterm(station_names, coord_system, support);

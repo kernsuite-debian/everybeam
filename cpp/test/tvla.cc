@@ -15,7 +15,6 @@
 #include <complex>
 #include <cmath>
 
-using aocommon::CoordinateSystem;
 using everybeam::Load;
 using everybeam::Options;
 using everybeam::griddedresponse::DishGrid;
@@ -40,6 +39,9 @@ BOOST_AUTO_TEST_CASE(load_vla) {
   std::size_t nstations = 25;
   BOOST_CHECK_EQUAL(telescope->GetNrStations(), nstations);
 
+  // Assert homegeneity
+  BOOST_CHECK(telescope->IsHomogeneous());
+
   // Time is irrelevant for dish telescope
   double time = 0.5 * (4.90683119e+09 + 4.90684196e+09);
   double frequency = 0.5e+09;  // 1991000000.0;
@@ -47,7 +49,7 @@ BOOST_AUTO_TEST_CASE(load_vla) {
   double ra(2.62880729), dec(0.02831797), dl(0.125 * M_PI / 180.),
       dm(0.125 * M_PI / 180.), shift_l(0.), shift_m(0.);
 
-  CoordinateSystem coord_system;
+  aocommon::CoordinateSystem coord_system;
   coord_system.width = width;
   coord_system.height = height;
   coord_system.ra = ra;

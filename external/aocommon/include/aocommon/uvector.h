@@ -1,5 +1,5 @@
-#ifndef AOCOMMON_UVECTOR_11_H_
-#define AOCOMMON_UVECTOR_11_H_
+#ifndef AOCOMMON_UVECTOR_H_
+#define AOCOMMON_UVECTOR_H_
 
 #include <algorithm>
 #include <cstring>
@@ -108,8 +108,7 @@ class UVector : private Alloc {
 
  private:
 #if __cplusplus > 201402L
-  typedef typename std::allocator_traits<allocator_type>::is_always_equal
-      allocator_is_always_equal;
+  typedef typename std::allocator_traits<allocator_type>::is_always_equal allocator_is_always_equal;
 #else
   typedef std::false_type allocator_is_always_equal;
 #endif
@@ -120,10 +119,7 @@ class UVector : private Alloc {
    * @param allocator Allocator used for allocating and deallocating memory.
    */
   explicit UVector(const allocator_type& allocator = Alloc()) noexcept
-      : Alloc(allocator),
-        _begin(nullptr),
-        _end(nullptr),
-        _endOfStorage(nullptr) {}
+      : Alloc(allocator), _begin(nullptr), _end(nullptr), _endOfStorage(nullptr) {}
 
   /** @brief Construct a vector with given amount of elements, without
    * initializing these.
@@ -132,8 +128,7 @@ class UVector : private Alloc {
    * corresponding constructor of std::vector.
    * @param n Number of elements that the UVector will be initialized with.
    */
-  explicit UVector(size_t n)
-      : _begin(allocate(n)), _end(_begin + n), _endOfStorage(_end) {}
+  explicit UVector(size_t n) : _begin(allocate(n)), _end(_begin + n), _endOfStorage(_end) {}
 
   /** @brief Construct a vector with given amount of elements and set these to a
    * specific value.
@@ -142,12 +137,8 @@ class UVector : private Alloc {
    * @param val Value to initialize all elements with
    * @param allocator Allocator used for allocating and deallocating memory.
    */
-  UVector(size_t n, const value_type& val,
-          const allocator_type& allocator = Alloc())
-      : Alloc(allocator),
-        _begin(allocate(n)),
-        _end(_begin + n),
-        _endOfStorage(_end) {
+  UVector(size_t n, const value_type& val, const allocator_type& allocator = Alloc())
+      : Alloc(allocator), _begin(allocate(n)), _end(_begin + n), _endOfStorage(_end) {
     std::uninitialized_fill_n<Tp*, size_t>(_begin, n, val);
   }
 
@@ -157,11 +148,9 @@ class UVector : private Alloc {
    * @param allocator Allocator used for allocating and deallocating memory.
    */
   template <class InputIterator>
-  UVector(InputIterator first, InputIterator last,
-          const allocator_type& allocator = Alloc())
+  UVector(InputIterator first, InputIterator last, const allocator_type& allocator = Alloc())
       : Alloc(allocator) {
-    construct_from_range<InputIterator>(first, last,
-                                        std::is_integral<InputIterator>());
+    construct_from_range<InputIterator>(first, last, std::is_integral<InputIterator>());
   }
 
   /** @brief Copy construct a UVector.
@@ -171,9 +160,8 @@ class UVector : private Alloc {
    * @param other Source UVector to be copied from.
    */
   UVector(const UVector<Tp, Alloc>& other)
-      : Alloc(
-            std::allocator_traits<Alloc>::select_on_container_copy_construction(
-                static_cast<allocator_type>(other))),
+      : Alloc(std::allocator_traits<Alloc>::select_on_container_copy_construction(
+            static_cast<allocator_type>(other))),
         _begin(allocate(other.size())),
         _end(_begin + other.size()),
         _endOfStorage(_end) {
@@ -223,15 +211,13 @@ class UVector : private Alloc {
    * @param initlist Initializer list used for initializing the new UVector.
    * @param allocator Allocator used for allocating and deallocating memory.
    */
-  UVector(std::initializer_list<Tp> initlist,
-          const allocator_type& allocator = Alloc())
+  UVector(std::initializer_list<Tp> initlist, const allocator_type& allocator = Alloc())
       : Alloc(allocator),
         _begin(allocate(initlist.size())),
         _end(_begin + initlist.size()),
         _endOfStorage(_end) {
     iterator destIter = _begin;
-    for (typename std::initializer_list<Tp>::const_iterator i =
-             initlist.begin();
+    for (typename std::initializer_list<Tp>::const_iterator i = initlist.begin();
          i != initlist.end(); ++i) {
       *destIter = *i;
       ++destIter;
@@ -248,8 +234,7 @@ class UVector : private Alloc {
    */
   UVector& operator=(const UVector<Tp, Alloc>& other) {
     return assign_copy_from(
-        other, typename std::allocator_traits<
-                   Alloc>::propagate_on_container_copy_assignment());
+        other, typename std::allocator_traits<Alloc>::propagate_on_container_copy_assignment());
   }
 
   /** @brief Assign another UVector to this UVector.
@@ -258,12 +243,11 @@ class UVector : private Alloc {
    * of true_type.
    */
   UVector& operator=(UVector<Tp, Alloc>&& other) noexcept(
-      std::allocator_traits<
-          Alloc>::propagate_on_container_move_assignment::value ||
+      std::allocator_traits<Alloc>::propagate_on_container_move_assignment::value ||
       allocator_is_always_equal::value) {
     return assign_move_from(
-        std::move(other), typename std::allocator_traits<
-                              Alloc>::propagate_on_container_move_assignment());
+        std::move(other),
+        typename std::allocator_traits<Alloc>::propagate_on_container_move_assignment());
   }
 
   /** @brief Get iterator to first element. */
@@ -282,17 +266,13 @@ class UVector : private Alloc {
   reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
 
   /** @brief Get constant reverse iterator to last element. */
-  const_reverse_iterator rbegin() const noexcept {
-    return const_reverse_iterator(end());
-  }
+  const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
 
   /** @brief Get reverse iterator to element before first element. */
   reverse_iterator rend() noexcept { return reverse_iterator(begin()); }
 
   /** @brief Get constant reverse iterator to element before first element. */
-  const_reverse_iterator rend() const noexcept {
-    return const_reverse_iterator(begin());
-  }
+  const_reverse_iterator rend() const noexcept { return const_reverse_iterator(begin()); }
 
   /** @brief Get constant iterator to first element. */
   const_iterator cbegin() const noexcept { return _begin; }
@@ -301,14 +281,10 @@ class UVector : private Alloc {
   const_iterator cend() const noexcept { return _end; }
 
   /** @brief Get constant reverse iterator to last element. */
-  const_reverse_iterator crbegin() const noexcept {
-    return const_reverse_iterator(end());
-  }
+  const_reverse_iterator crbegin() const noexcept { return const_reverse_iterator(end()); }
 
   /** @brief Get constant reverse iterator to element before first element. */
-  const_reverse_iterator crend() const noexcept {
-    return const_reverse_iterator(begin());
-  }
+  const_reverse_iterator crend() const noexcept { return const_reverse_iterator(begin()); }
 
   /** @brief Get number of elements in container. */
   size_t size() const noexcept { return _end - _begin; }
@@ -356,8 +332,7 @@ class UVector : private Alloc {
       _endOfStorage = _begin + n;
     }
     _end = _begin + n;
-    if (oldSize < n)
-      std::uninitialized_fill<Tp*, size_t>(_begin + oldSize, _end, val);
+    if (oldSize < n) std::uninitialized_fill<Tp*>(_begin + oldSize, _end, val);
   }
 
   /** @brief Get the number of elements the container can currently hold without
@@ -467,8 +442,7 @@ class UVector : private Alloc {
    */
   template <class InputIterator>
   void assign(InputIterator first, InputIterator last) {
-    assign_from_range<InputIterator>(first, last,
-                                     std::is_integral<InputIterator>());
+    assign_from_range<InputIterator>(first, last, std::is_integral<InputIterator>());
   }
 
   /** @brief Resize the container and assign the given value to all elements.
@@ -501,8 +475,7 @@ class UVector : private Alloc {
     }
     _end = _begin + initlist.size();
     iterator destIter = _begin;
-    for (typename std::initializer_list<Tp>::const_iterator i =
-             initlist.begin();
+    for (typename std::initializer_list<Tp>::const_iterator i = initlist.begin();
          i != initlist.end(); ++i) {
       *destIter = *i;
       ++destIter;
@@ -576,8 +549,7 @@ class UVector : private Alloc {
       std::move_backward(const_cast<iterator>(position), _end, _end + n);
       _end += n;
     }
-    std::uninitialized_fill_n<Tp*, size_t>(const_cast<iterator>(position), n,
-                                           val);
+    std::uninitialized_fill_n<Tp*, size_t>(const_cast<iterator>(position), n, val);
     return const_cast<iterator>(position);
   }
 
@@ -592,8 +564,7 @@ class UVector : private Alloc {
    * @return Position of the first new element.
    */
   template <class InputIterator>
-  iterator insert(const_iterator position, InputIterator first,
-                  InputIterator last) {
+  iterator insert(const_iterator position, InputIterator first, InputIterator last) {
     return insert_from_range<InputIterator>(position, first, last,
                                             std::is_integral<InputIterator>());
   }
@@ -639,13 +610,11 @@ class UVector : private Alloc {
       enlarge_for_insert(enlarge_size(initlist.size()), index, initlist.size());
       position = _begin + index;
     } else {
-      std::move_backward(const_cast<iterator>(position), _end,
-                         _end + initlist.size());
+      std::move_backward(const_cast<iterator>(position), _end, _end + initlist.size());
       _end += initlist.size();
     }
     iterator destIter = const_cast<iterator>(position);
-    for (typename std::initializer_list<Tp>::const_iterator i =
-             initlist.begin();
+    for (typename std::initializer_list<Tp>::const_iterator i = initlist.begin();
          i != initlist.end(); ++i) {
       *destIter = *i;
       ++destIter;
@@ -660,8 +629,7 @@ class UVector : private Alloc {
    * @return Iterator pointing to the first element past the delete element.
    */
   iterator erase(const_iterator position) {
-    std::move(const_cast<iterator>(position) + 1, _end,
-              const_cast<iterator>(position));
+    std::move(const_cast<iterator>(position) + 1, _end, const_cast<iterator>(position));
     --_end;
     return const_cast<iterator>(position);
   }
@@ -691,8 +659,7 @@ class UVector : private Alloc {
    * @param other Other UVector whose contents it to be swapped with this.
    */
   void swap(UVector<Tp, Alloc>& other) noexcept {
-    swap(other,
-         typename std::allocator_traits<Alloc>::propagate_on_container_swap());
+    swap(other, typename std::allocator_traits<Alloc>::propagate_on_container_swap());
   }
 
   /** @brief Remove all elements from the container. */
@@ -726,10 +693,11 @@ class UVector : private Alloc {
    * @param args List of arguments to be forwarded to construct the new element.
    */
   template <typename... Args>
-  void emplace_back(Args&&... args) {
+  Tp& emplace_back(Args&&... args) {
     if (_end == _endOfStorage) enlarge(enlarge_size(1));
     *_end = Tp(std::forward<Args>(args)...);
     ++_end;
+    return back();
   }
 
   /** @brief Get a copy of the allocator. */
@@ -770,8 +738,7 @@ class UVector : private Alloc {
    */
   template <class InputIterator>
   void push_back(InputIterator first, InputIterator last) {
-    push_back_range<InputIterator>(first, last,
-                                   std::is_integral<InputIterator>());
+    push_back_range<InputIterator>(first, last, std::is_integral<InputIterator>());
   }
 
   /** @brief Add elements at the end and initialize them with a value.
@@ -799,8 +766,8 @@ class UVector : private Alloc {
     if (capacity() - size() < initlist.size()) {
       enlarge(enlarge_size(initlist.size()));
     }
-    for (typename std::initializer_list<Tp>::iterator i = initlist.begin();
-         i != initlist.end(); ++i) {
+    for (typename std::initializer_list<Tp>::iterator i = initlist.begin(); i != initlist.end();
+         ++i) {
       *_end = *i;
       ++_end;
     }
@@ -824,11 +791,9 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void construct_from_range(InputIterator first, InputIterator last,
-                            std::false_type) {
+  void construct_from_range(InputIterator first, InputIterator last, std::false_type) {
     construct_from_range<InputIterator>(
-        first, last,
-        typename std::iterator_traits<InputIterator>::iterator_category());
+        first, last, typename std::iterator_traits<InputIterator>::iterator_category());
   }
 
   template <typename Integral>
@@ -840,8 +805,7 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void construct_from_range(InputIterator first, InputIterator last,
-                            std::forward_iterator_tag) {
+  void construct_from_range(InputIterator first, InputIterator last, std::forward_iterator_tag) {
     size_t n = std::distance(first, last);
     _begin = allocate(n);
     _end = _begin + n;
@@ -855,11 +819,9 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void assign_from_range(InputIterator first, InputIterator last,
-                         std::false_type) {
+  void assign_from_range(InputIterator first, InputIterator last, std::false_type) {
     assign_from_range<InputIterator>(
-        first, last,
-        typename std::iterator_traits<InputIterator>::iterator_category());
+        first, last, typename std::iterator_traits<InputIterator>::iterator_category());
   }
 
   // This function is called from assign(iter,iter) when Tp is an integral. In
@@ -878,8 +840,7 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void assign_from_range(InputIterator first, InputIterator last,
-                         std::forward_iterator_tag) {
+  void assign_from_range(InputIterator first, InputIterator last, std::forward_iterator_tag) {
     size_t n = std::distance(first, last);
     if (n > capacity()) {
       iterator newStorage = allocate(n);
@@ -897,16 +858,14 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  iterator insert_from_range(const_iterator position, InputIterator first,
-                             InputIterator last, std::false_type) {
+  iterator insert_from_range(const_iterator position, InputIterator first, InputIterator last,
+                             std::false_type) {
     return insert_from_range<InputIterator>(
-        position, first, last,
-        typename std::iterator_traits<InputIterator>::iterator_category());
+        position, first, last, typename std::iterator_traits<InputIterator>::iterator_category());
   }
 
   template <typename Integral>
-  iterator insert_from_range(const_iterator position, Integral n, Integral val,
-                             std::true_type) {
+  iterator insert_from_range(const_iterator position, Integral n, Integral val, std::true_type) {
     if (capacity() < size() + n) {
       size_t index = position - _begin;
       enlarge_for_insert(enlarge_size(n), index, n);
@@ -915,14 +874,13 @@ class UVector : private Alloc {
       std::move_backward(const_cast<iterator>(position), _end, _end + n);
       _end += n;
     }
-    std::uninitialized_fill_n<Tp*, size_t>(const_cast<iterator>(position), n,
-                                           val);
+    std::uninitialized_fill_n<Tp*, size_t>(const_cast<iterator>(position), n, val);
     return const_cast<iterator>(position);
   }
 
   template <typename InputIterator>
-  iterator insert_from_range(const_iterator position, InputIterator first,
-                             InputIterator last, std::forward_iterator_tag) {
+  iterator insert_from_range(const_iterator position, InputIterator first, InputIterator last,
+                             std::forward_iterator_tag) {
     size_t n = std::distance(first, last);
     if (capacity() < size() + n) {
       size_t index = position - _begin;
@@ -942,8 +900,7 @@ class UVector : private Alloc {
   }
 
   void check_bounds(size_t index) const {
-    if (index >= size())
-      throw std::out_of_range("Access to element in UVector past end");
+    if (index >= size()) throw std::out_of_range("Access to element in UVector past end");
   }
 
   size_t enlarge_size(size_t extra_space_needed) const noexcept {
@@ -959,12 +916,10 @@ class UVector : private Alloc {
     _endOfStorage = _begin + newSize;
   }
 
-  void enlarge_for_insert(size_t newSize, size_t insert_position,
-                          size_t insert_count) {
+  void enlarge_for_insert(size_t newSize, size_t insert_position, size_t insert_count) {
     pointer newStorage = allocate(newSize);
     std::copy(_begin, _begin + insert_position, newStorage);
-    std::copy(_begin + insert_position, _end,
-              newStorage + insert_position + insert_count);
+    std::copy(_begin + insert_position, _end, newStorage + insert_position + insert_count);
     deallocate();
     _end = newStorage + size() + insert_count;
     _begin = newStorage;
@@ -989,8 +944,7 @@ class UVector : private Alloc {
   // implementation of operator=(const&) with
   // propagate_on_container_copy_assignment
   UVector& assign_copy_from(const UVector<Tp, Alloc>& other, std::true_type) {
-    if (allocator_is_always_equal() ||
-        static_cast<Alloc&>(other) == static_cast<Alloc&>(*this)) {
+    if (allocator_is_always_equal() || static_cast<Alloc&>(other) == static_cast<Alloc&>(*this)) {
       assign_copy_from(other, std::false_type());
     } else {
       const size_t n = other.size();
@@ -1007,9 +961,8 @@ class UVector : private Alloc {
 
   // implementation of operator=() without
   // propagate_on_container_move_assignment
-  UVector& assign_move_from(
-      UVector<Tp, Alloc>&& other,
-      std::false_type) noexcept(allocator_is_always_equal::value) {
+  UVector& assign_move_from(UVector<Tp, Alloc>&& other,
+                            std::false_type) noexcept(allocator_is_always_equal::value) {
     if (allocator_is_always_equal::value ||
         static_cast<Alloc&>(other) == static_cast<Alloc&>(*this)) {
       deallocate();
@@ -1030,8 +983,7 @@ class UVector : private Alloc {
   }
 
   // implementation of operator=() with propagate_on_container_move_assignment
-  UVector& assign_move_from(UVector<Tp, Alloc>&& other,
-                            std::true_type) noexcept {
+  UVector& assign_move_from(UVector<Tp, Alloc>&& other, std::true_type) noexcept {
     deallocate();
     Alloc::operator=(std::move(static_cast<Alloc&>(other)));
     _begin = other._begin;
@@ -1082,11 +1034,9 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void push_back_range(InputIterator first, InputIterator last,
-                       std::false_type) {
+  void push_back_range(InputIterator first, InputIterator last, std::false_type) {
     push_back_range<InputIterator>(
-        first, last,
-        typename std::iterator_traits<InputIterator>::iterator_category());
+        first, last, typename std::iterator_traits<InputIterator>::iterator_category());
   }
 
   // This function is called from push_back(iter,iter) when Tp is an integral.
@@ -1102,8 +1052,7 @@ class UVector : private Alloc {
   }
 
   template <typename InputIterator>
-  void push_back_range(InputIterator first, InputIterator last,
-                       std::forward_iterator_tag) {
+  void push_back_range(InputIterator first, InputIterator last, std::forward_iterator_tag) {
     size_t n = std::distance(first, last);
     if (n > capacity() - size()) {
       enlarge(enlarge_size(n));
@@ -1118,16 +1067,13 @@ class UVector : private Alloc {
 
 /** @brief Compare two UVectors for equality. */
 template <class Tp, class Alloc>
-inline bool operator==(const UVector<Tp, Alloc>& lhs,
-                       const UVector<Tp, Alloc>& rhs) noexcept {
-  return lhs.size() == rhs.size() &&
-         std::equal(lhs.begin(), lhs.end(), rhs.begin());
+inline bool operator==(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
+  return lhs.size() == rhs.size() && std::equal(lhs.begin(), lhs.end(), rhs.begin());
 }
 
 /** @brief Compare two UVectors for inequality. */
 template <class Tp, class Alloc>
-inline bool operator!=(const UVector<Tp, Alloc>& lhs,
-                       const UVector<Tp, Alloc>& rhs) noexcept {
+inline bool operator!=(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
   return !(lhs == rhs);
 }
 
@@ -1136,8 +1082,7 @@ inline bool operator!=(const UVector<Tp, Alloc>& lhs,
  * with the smallest size is consider to be smaller.
  */
 template <class Tp, class Alloc>
-inline bool operator<(const UVector<Tp, Alloc>& lhs,
-                      const UVector<Tp, Alloc>& rhs) noexcept {
+inline bool operator<(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
   const size_t minSize = std::min(lhs.size(), rhs.size());
   for (size_t i = 0; i != minSize; ++i) {
     if (lhs[i] < rhs[i])
@@ -1153,8 +1098,7 @@ inline bool operator<(const UVector<Tp, Alloc>& lhs,
  * with the smallest size is consider to be smaller.
  */
 template <class Tp, class Alloc>
-inline bool operator<=(const UVector<Tp, Alloc>& lhs,
-                       const UVector<Tp, Alloc>& rhs) noexcept {
+inline bool operator<=(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
   const size_t minSize = std::min(lhs.size(), rhs.size());
   for (size_t i = 0; i != minSize; ++i) {
     if (lhs[i] < rhs[i])
@@ -1170,8 +1114,7 @@ inline bool operator<=(const UVector<Tp, Alloc>& lhs,
  * with the smallest size is consider to be smaller.
  */
 template <class Tp, class Alloc>
-inline bool operator>(const UVector<Tp, Alloc>& lhs,
-                      const UVector<Tp, Alloc>& rhs) noexcept {
+inline bool operator>(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
   return rhs < lhs;
 }
 
@@ -1180,8 +1123,7 @@ inline bool operator>(const UVector<Tp, Alloc>& lhs,
  * with the smallest size is consider to be smaller.
  */
 template <class Tp, class Alloc>
-inline bool operator>=(const UVector<Tp, Alloc>& lhs,
-                       const UVector<Tp, Alloc>& rhs) noexcept {
+inline bool operator>=(const UVector<Tp, Alloc>& lhs, const UVector<Tp, Alloc>& rhs) noexcept {
   return rhs <= lhs;
 }
 
@@ -1204,4 +1146,4 @@ inline void swap(UVector<Tp, Alloc>& x, UVector<Tp, Alloc>& y) {
 
 }  // namespace aocommon
 
-#endif  // AO_UVECTOR_11_H
+#endif  // AOCOMMON_UVECTOR_H_

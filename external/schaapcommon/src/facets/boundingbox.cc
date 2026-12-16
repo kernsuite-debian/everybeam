@@ -9,8 +9,7 @@
 #include <aocommon/io/serialostream.h>
 
 namespace {
-constexpr int ApplyExtraSpaceToMin(int min_value, int extra_space,
-                                   bool always_pad) {
+constexpr int ApplyExtraSpaceToMin(int min_value, int extra_space, bool always_pad) {
   if (always_pad) {
     return min_value - extra_space;
   } else {
@@ -21,13 +20,11 @@ constexpr int ApplyExtraSpaceToMin(int min_value, int extra_space,
   }
 }
 
-constexpr int ApplyExtraSpaceToMax(int max_value, int extra_space,
-                                   int full_size, bool always_pad) {
+constexpr int ApplyExtraSpaceToMax(int max_value, int extra_space, int full_size, bool always_pad) {
   if (always_pad) {
     return max_value + extra_space;
   } else {
-    return max_value < full_size ? std::min(full_size, max_value + extra_space)
-                                 : max_value;
+    return max_value < full_size ? std::min(full_size, max_value + extra_space) : max_value;
   }
 }
 
@@ -36,17 +33,12 @@ constexpr int ApplyExtraSpaceToMax(int max_value, int extra_space,
 namespace schaapcommon {
 namespace facets {
 
-void PixelPosition::Serialize(aocommon::SerialOStream& stream) const {
-  stream.UInt32(x).UInt32(y);
-}
+void PixelPosition::Serialize(aocommon::SerialOStream& stream) const { stream.UInt32(x).UInt32(y); }
 
-void PixelPosition::Unserialize(aocommon::SerialIStream& stream) {
-  stream.UInt32(x).UInt32(y);
-}
+void PixelPosition::Unserialize(aocommon::SerialIStream& stream) { stream.UInt32(x).UInt32(y); }
 
-BoundingBox::BoundingBox(const std::vector<PixelPosition>& pixels, size_t align,
-                         bool make_square, size_t extra_space,
-                         size_t full_width, size_t full_height,
+BoundingBox::BoundingBox(const std::vector<PixelPosition>& pixels, size_t align, bool make_square,
+                         size_t extra_space, size_t full_width, size_t full_height,
                          bool always_pad) {
   if (pixels.empty()) {
     throw std::invalid_argument("Cannot create boundingbox for 0 pixels");
@@ -98,9 +90,7 @@ void BoundingBox::Serialize(aocommon::SerialOStream& stream) const {
   stream.Object(min_).Object(max_);
 }
 
-void BoundingBox::Unserialize(aocommon::SerialIStream& stream) {
-  stream.Object(min_).Object(max_);
-}
+void BoundingBox::Unserialize(aocommon::SerialIStream& stream) { stream.Object(min_).Object(max_); }
 
 }  // namespace facets
 }  // namespace schaapcommon

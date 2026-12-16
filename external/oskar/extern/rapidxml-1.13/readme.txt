@@ -1,2 +1,0 @@
-
-http://rapidxml.sourceforge.net/

@@ -9,21 +9,35 @@
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
-#
+
 import os
 import sys
 
-# Make sure that it refers to the shared object file from current build
+# Pre-load symbols from libeverybeam*. This should not be necessary, but on
+# Readthedocs the linking is going wrong, maybe related to use of asdf there.
 if "READTHEDOCS" in os.environ:
-    sys.path.insert(0, os.path.abspath("../build/python"))
-else:
-    sys.path.insert(0, os.environ["EVERYBEAM_SO_PATH"])
+    import ctypes
+    import importlib.util
+    from glob import glob
+
+    spec = importlib.util.find_spec("everybeam")
+
+    everybeam_so_path = importlib.util.find_spec("everybeam").origin
+
+    site_packages_dir = os.path.dirname(everybeam_so_path)
+    everybeam_libdir = libdir = os.path.join(
+        site_packages_dir, "everybeam.libs"
+    )
+
+    for so_file in glob(os.path.join(everybeam_libdir, "*.so")):
+        ctypes.CDLL(so_file, mode=ctypes.RTLD_GLOBAL)
+
 
 # -- Project information -----------------------------------------------------
 
 project = "EveryBeam"
 copyright = "2022, ASTRON (Netherlands Institute for Radio Astronomy)"
-author = "Jakob Maljaars"
+author = "ASTRON"
 
 
 # -- General configuration ---------------------------------------------------

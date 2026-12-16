@@ -31,8 +31,8 @@ BOOST_AUTO_TEST_CASE(write_and_read) {
   BOOST_CHECK_CLOSE(reader.PixelSizeY(), dm, 1e-8);
   BOOST_CHECK_EQUAL(reader.NImages(), 1);
   BOOST_CHECK_EQUAL(image[0], val);
-  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(),
-                                imageFromDisk.begin(), imageFromDisk.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(image.begin(), image.end(), imageFromDisk.begin(),
+                                imageFromDisk.end());
 
   BOOST_CHECK_EQUAL(reader.History().size(), 1);
   BOOST_CHECK_EQUAL(reader.History()[0], "aocommon test write");
@@ -47,11 +47,8 @@ BOOST_AUTO_TEST_CASE(write_and_read) {
 BOOST_AUTO_TEST_CASE(fitsbase) {
   class FitsTester : public aocommon::FitsBase {
    public:
-    void CheckStatus(int status, const std::string& filename) {
-      checkStatus(status, filename);
-    }
-    void CheckStatus(int status, const std::string& filename,
-                     const std::string& operation) {
+    void CheckStatus(int status, const std::string& filename) { checkStatus(status, filename); }
+    void CheckStatus(int status, const std::string& filename, const std::string& operation) {
       checkStatus(status, filename, operation);
     }
   } tester;
@@ -74,6 +71,16 @@ BOOST_AUTO_TEST_CASE(fitsbase) {
     BOOST_CHECK_NE(str.find("some_file.fits"), std::string::npos);
     BOOST_CHECK_NE(str.find("operation"), std::string::npos);
   }
+}
+
+BOOST_AUTO_TEST_CASE(parse_fits_date) {
+  const double mjd_a = aocommon::FitsReader::ParseFitsDateToMJD("2015-01-28T20:14:38.0");
+  BOOST_CHECK_CLOSE_FRACTION(mjd_a, 57050.843495370369, 1e-12);
+
+  const double mjd_b = aocommon::FitsReader::ParseFitsDateToMJD("2025-10-07T05:01:23.4");
+  BOOST_CHECK_CLOSE_FRACTION(mjd_b, 60955.209298611109, 1e-12);
+
+  BOOST_CHECK_THROW(aocommon::FitsReader::ParseFitsDateToMJD("invalid"), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

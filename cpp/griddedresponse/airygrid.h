@@ -6,6 +6,8 @@
 
 #include "griddedresponse.h"
 
+#include "../common/airyparameters.h"
+
 namespace everybeam {
 namespace griddedresponse {
 
@@ -13,28 +15,36 @@ namespace griddedresponse {
  * @brief Class for computing the gridded response of (possibly heterogenous)
  * telescopes with an Airy disk response, e.g. ALMA.
  */
-class [[gnu::visibility("default")]] AiryGrid final : public GriddedResponse {
+class AiryGrid final : public GriddedResponse {
  public:
   AiryGrid(const telescope::Telescope* telescope_ptr,
-           const aocommon::CoordinateSystem coordinate_system)
-      : GriddedResponse(telescope_ptr, coordinate_system){};
+           const aocommon::CoordinateSystem coordinate_system,
+           std::vector<common::AiryParameters> airy_parameters,
+           std::vector<std::pair<double, double>> directions,
+           bool is_homogeneous)
+      : GriddedResponse(telescope_ptr, coordinate_system),
+        airy_parameters_(std::move(airy_parameters)),
+        directions_(std::move(directions)),
+        is_homogeneous_(is_homogeneous){};
 
-  void Response(BeamMode beam_mode, std::complex<float> * buffer, double time,
+  void Response(BeamMode beam_mode, std::complex<float>* buffer, double time,
                 double frequency, size_t station_idx, size_t field_id) override;
 
-  void ResponseAllStations(BeamMode beam_mode, std::complex<float> * buffer,
-                           double time, double frequency, size_t field_id)
-      override;
+  void ResponseAllStations(BeamMode beam_mode, std::complex<float>* buffer,
+                           double time, double frequency,
+                           size_t field_id) override;
 
-  void IntegratedResponse(
+  void IntegratedCorrection(
       BeamMode beam_mode, float* buffer,
       [[maybe_unused]] const std::vector<double>& time_array, double frequency,
       size_t field_id, size_t undersampling_factor,
-      [[maybe_unused]] const std::vector<double>& baseline_weights) override {
+      [[maybe_unused]] const std::vector<double>& baseline_weights,
+      bool square_mueller) override {
     // The integrated response of an Airy disk telescope is independent of time,
     // so call IntegratedResponse as if it were one time step
-    GriddedResponse::IntegratedResponse(beam_mode, buffer, 0.0, frequency,
-                                        field_id, undersampling_factor, {0.0});
+    GriddedResponse::IntegratedCorrection(beam_mode, buffer, 0.0, frequency,
+                                          field_id, undersampling_factor, {0.0},
+                                          square_mueller);
   }
 
   bool PerformUndersampling() const override { return false; }
@@ -48,8 +58,12 @@ class [[gnu::visibility("default")]] AiryGrid final : public GriddedResponse {
    * @param frequency Frequency (Hz)
    * @param field_id Field id
    */
-  void MakeIntegratedDishSnapshot(std::vector<aocommon::HMC4x4> & matrices,
+  void MakeIntegratedDishSnapshot(std::vector<aocommon::HMC4x4>& matrices,
                                   double frequency, size_t field_id);
+
+  std::vector<common::AiryParameters> airy_parameters_;
+  std::vector<std::pair<double, double>> directions_;
+  bool is_homogeneous_ = false;
 };
 }  // namespace griddedresponse
 }  // namespace everybeam

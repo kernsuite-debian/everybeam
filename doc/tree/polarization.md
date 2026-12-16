@@ -2,7 +2,7 @@
 # Polarization Coordinate Frames
 
 The resolution on polarization definitions of the IAU 1973 General Assembly states "that the frame of reference for the Stokes parameters is that of Right Ascension and Declination with the position angle of electric vector maximum, $\theta$, starting from North and increasing through East" 
-(page 21 of https://www.iau.org/static/resolutions/IAU1973_French.pdf).
+(page 21 of the resolutions of the IAU's [XVth General Assembly in 1973](https://iauarchive.eso.org/static/resolutions/IAU1973_French.pdf)).
 As explained below this definition causes difficulties when making images close to the north or south celestial pole.
 
 ## Map of the Problematique
@@ -78,7 +78,7 @@ The problem with that is that away from the image centre these vectors are not o
 For small fields of view the effect is negligible.
 For wide field imaging this becomes a problem. For example for a source $8\degree$ away from the centre, this can lead to a leakage of 1\% Stokes I flux into polarized flux.
 The polarized fraction is usually just a few percent, so this leakage is significant. 
-(http://www.gmrt.ncra.tifr.res.in/doc/WEBLF/LFRA/node134.html)
+(Refer to the NCRA's notes on [Polarization in Radio Astronomy (2003)](http://www.gmrt.ncra.tifr.res.in/doc/WEBLF/LFRA/node134.html).)
 
 For LOFAR fields the leakage might still be acceptable, but SKA LOW the fields will be even larger.
 
@@ -95,8 +95,7 @@ $\mathbf{x}(\mathbf{p}') = \mathbf{m}(\mathbf{p}')$ (north) and $\mathbf{y}(\mat
 The initially proposed solution was to 
 use the polarization coordinate frame for the image centre $\mathbf{x}(\mathbf{p}) = \mathbf{m}(\mathbf{p})$ (north) and $\mathbf{y}(\mathbf{p}) = \mathbf{l}(\mathbf{p})$ (east), for all pointings $\mathbf{p}'$ within the image. The problem with that is that $\mathbf{x}$ and $\mathbf{y}$ are not orthogonal to $\mathbf{p}'$. Projecting these vectors onto the local tangent plane, results in vectors that are orthogonal to $\mathbf{p}'$, but not orthogonal to each other.
 
-A polarization coordinate frame that is as constant as possible over the image and at the same time orthogonal on the sphere are the Ludwig 3-components.
- (“The definition of cross polarization,” IEEE Trans. Antennas and Propagation, vol. 21, no. 1, pp. 116–119, Jan. 1973) and (https://www.nsi-mi.com/images/Technical_Papers/1998/1998SPHERICALCOORDINATESYS.pdf) 
+A polarization coordinate frame that is as constant as possible over the image and at the same time orthogonal on the sphere are the Ludwig 3-components. (Refer to [The definition of cross polarization (A. Ludwig, 1973)](https://doi.org/10.1109/TAP.1973.1140406) and [Spherical Coordinate Systems for Defining Directions and Polarization Components in Antenna Measurements (A.C. Newell, 1998)](https://www.nsi-mi.com/-/media/project/oneweb/oneweb/nsi/files/technical-papers/1998/spherical-coordinate-systems-for-defining-directions-and-polarization-components-in-antenna-measurements.pdf).)
 
 This coordinate system then depends both on the image pointing and pixel position: $\mathbf{x}(\mathbf{p},\mathbf{p}')=\mathbf{x}(\mathbf{p},l,m), \mathbf{y}(\mathbf{p},\mathbf{p}')=\mathbf{y}(\mathbf{p},l,m)$.
 

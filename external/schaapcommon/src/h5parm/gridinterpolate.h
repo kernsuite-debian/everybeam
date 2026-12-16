@@ -28,8 +28,7 @@ enum class MemoryLayout { kRowMajor, kColumnMajor };
  * \param[in] nearest Get the nearest point. If false, gets the largest
  *                    point that is smaller.
  */
-void GetAxisIndices(const std::vector<double>& ax_src,
-                    const std::vector<double>& ax_tgt,
+void GetAxisIndices(const std::vector<double>& ax_src, const std::vector<double>& ax_tgt,
                     std::vector<size_t>& indices, bool nearest = true);
 
 /**
@@ -53,8 +52,7 @@ std::vector<double> GridNearestNeighbor(const std::vector<double>& x_src,
                                         const std::vector<double>& x_tgt,
                                         const std::vector<double>& y_tgt,
                                         const std::vector<double>& vals_src,
-                                        MemoryLayout mem_layout,
-                                        bool nearest = true);
+                                        MemoryLayout mem_layout, bool nearest = true);
 
 }  // namespace h5parm
 }  // namespace schaapcommon

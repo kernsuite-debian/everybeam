@@ -32,9 +32,8 @@ class LOBESElementResponse : public SphericalHarmonicsResponse {
    *
    * @param name Station name, e.g. CS302LBA
    */
-  [[gnu::visibility(
-      "default")]] static std::shared_ptr<const LOBESElementResponse>
-  GetInstance(const std::string& name, const Options& options);
+  static std::shared_ptr<const LOBESElementResponse> GetInstance(
+      const std::string& name, const Options& options);
 
  private:
   static std::tuple<std::string, std::optional<std::size_t>>

@@ -2,27 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "skamidpoint.h"
-#include "../skamidbeam/skamidresponse.h"
 #include "../skamidbeam/skamidanalyticalresponse.h"
-#include "../telescope/skamid.h"
 
 using everybeam::skamidbeam::SkaMidAnalyticalResponse;
-using everybeam::skamidbeam::SkaMidResponse;
 
 namespace everybeam {
 namespace pointresponse {
 
-SkaMidPoint::SkaMidPoint(const telescope::Telescope* telescope_ptr, double time,
-                         ElementResponseModel element_response_model)
-    : DishPoint(telescope_ptr, time),
-      element_response_model_(element_response_model) {
-  const telescope::SkaMid& ska_mid =
-      static_cast<const telescope::SkaMid&>(GetTelescope());
-
-  switch (element_response_model_) {
+SkaMidPoint::SkaMidPoint(const telescope::SkaMid& ska_mid)
+    : PointResponse(&ska_mid) {
+  switch (ska_mid.GetOptions().element_response_model) {
     case ElementResponseModel::kSkaMidAnalytical:
-      ska_mid_response_.reset(new SkaMidAnalyticalResponse(
-          ska_mid.GetDiameter(), ska_mid.GetBlockage()));
+      ska_mid_response_ = std::make_unique<SkaMidAnalyticalResponse>(
+          ska_mid.GetDiameter(), ska_mid.GetBlockage());
       break;
     default:
       throw std::runtime_error(

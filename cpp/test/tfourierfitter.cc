@@ -5,8 +5,8 @@
 
 #include "config.h"
 #include "../aterms/fourierfitter.h"
-#include <xtensor/xio.hpp>
-#include <xtensor/xadapt.hpp>
+#include <xtensor/io/xio.hpp>
+#include <xtensor/containers/xadapt.hpp>
 #include <xtensor-fftw/basic.hpp>
 
 #include <vector>

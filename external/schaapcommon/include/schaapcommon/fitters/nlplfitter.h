@@ -42,11 +42,9 @@ class NonLinearPowerLawFitter {
 
   void FastFit(NumT& exponent, NumT& factor);
 
-  static NumT Evaluate(NumT x, const std::vector<NumT>& terms,
-                       NumT reference_frequency_hz = 1.0);
+  static NumT Evaluate(NumT x, const std::vector<NumT>& terms, NumT reference_frequency_hz = 1.0);
 
-  static long double Evaluate(long double factor, long double exponent,
-                              long double frequency_hz) {
+  static long double Evaluate(long double factor, long double exponent, long double frequency_hz) {
     return factor * std::pow(frequency_hz, exponent);
   }
 

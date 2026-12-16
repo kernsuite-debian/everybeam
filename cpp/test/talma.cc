@@ -1,0 +1,133 @@
+// Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include <boost/test/unit_test.hpp>
+
+#include "../load.h"
+#include "../beammode.h"
+#include "../options.h"
+#include "../griddedresponse/airygrid.h"
+#include "../pointresponse/airypoint.h"
+#include "../elementresponse.h"
+#include "../telescope/alma.h"
+
+#include "config.h"
+#include <complex>
+#include <cmath>
+
+using everybeam::Load;
+using everybeam::Options;
+using everybeam::griddedresponse::AiryGrid;
+using everybeam::griddedresponse::GriddedResponse;
+using everybeam::pointresponse::AiryPoint;
+using everybeam::pointresponse::PointResponse;
+using everybeam::telescope::Alma;
+using everybeam::telescope::Telescope;
+
+BOOST_AUTO_TEST_SUITE(talma)
+
+BOOST_AUTO_TEST_CASE(load_alma) {
+  Options options;
+  casacore::MeasurementSet ms(ALMA_MOCK_MS);
+
+  std::unique_ptr<Telescope> telescope = Load(ms, options);
+
+  // Assert if we indeed have a ALMA pointer
+  BOOST_CHECK(nullptr != dynamic_cast<Alma*>(telescope.get()));
+
+  // Assert if correct number of stations
+  std::size_t nstations = 25;
+  BOOST_CHECK_EQUAL(telescope->GetNrStations(), nstations);
+
+  // Assert homegeneity
+  BOOST_CHECK(!telescope->IsHomogeneous());
+
+  // Time is irrelevant for dish telescope
+  double time = 0.5 * (4.90683119e+09 + 4.90684196e+09);
+  double frequency = 0.5e+09;  // 1991000000.0;
+  std::size_t width(16), height(16);
+  double ra(2.62880729), dec(0.02831797), dl(0.125 * M_PI / 180.),
+      dm(0.125 * M_PI / 180.), shift_l(0.), shift_m(0.);
+
+  aocommon::CoordinateSystem coord_system;
+  coord_system.width = width;
+  coord_system.height = height;
+  coord_system.ra = ra;
+  coord_system.dec = dec;
+  coord_system.dl = dl;
+  coord_system.dm = dm;
+  coord_system.l_shift = shift_l;
+  coord_system.m_shift = shift_m;
+  std::unique_ptr<GriddedResponse> grid_response =
+      telescope->GetGriddedResponse(coord_system);
+  BOOST_CHECK(nullptr != dynamic_cast<AiryGrid*>(grid_response.get()));
+
+  std::vector<std::complex<float>> antenna_buffer(
+      grid_response->GetStationBufferSize(telescope->GetNrStations()));
+  grid_response->ResponseAllStations(everybeam::BeamMode::kFull,
+                                     antenna_buffer.data(), time, frequency, 0);
+
+  // Check that XX/YY are equal
+  // Loop over pixels to check that off-diagonals are 0
+  // and diagonal entries are equal
+  for (std::size_t pxl = 0; pxl < width * height; ++pxl) {
+    BOOST_CHECK(std::abs(antenna_buffer[pxl * 4 + 1]) < 1e-8);
+    BOOST_CHECK(std::abs(antenna_buffer[pxl * 4 + 2]) < 1e-8);
+    BOOST_CHECK(
+        std::abs(antenna_buffer[pxl * 4] - antenna_buffer[pxl * 4 + 3]) < 1e-8);
+  }
+
+  // Check whether pixels are reproduced correctly at certain pixels on 16x16
+  // image ALMABeam output at pixel (0, 0):
+  std::vector<std::complex<float>> alma_p00 = {
+      {0.93442690372467, 0.}, {0, 0}, {0, 0}, {0.93442690372467, 0.}};
+  // ALMABeam output at pixel (2, 3):
+  std::vector<std::complex<float>> alma_p23 = {
+      {0.977381765842438, 0.}, {0, 0}, {0, 0}, {0.977381765842438, 0.}};
+  // ALMABeam output at pixel (10, 12):
+  std::vector<std::complex<float>> alma_p1012 = {
+      {0.996755182743073, 0.}, {0, 0}, {0, 0}, {0.996755182743073, 0.}};
+
+  // Convert pixel to buffer offsets
+  const std::size_t offset_00 = (0 + 0 * width) * 4;
+  const std::size_t offset_23 = (2 + 3 * width) * 4;
+  const std::size_t offset_1012 = (10 + 12 * width) * 4;
+  const std::size_t offset_88 = (8 + 8 * width) * 4;
+
+  // Check if results are reproduced
+  BOOST_CHECK_EQUAL_COLLECTIONS(antenna_buffer.begin() + offset_00,
+                                antenna_buffer.begin() + offset_00 + 4,
+                                alma_p00.begin(), alma_p00.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(antenna_buffer.begin() + offset_23,
+                                antenna_buffer.begin() + offset_23 + 4,
+                                alma_p23.begin(), alma_p23.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(antenna_buffer.begin() + offset_1012,
+                                antenna_buffer.begin() + offset_1012 + 4,
+                                alma_p1012.begin(), alma_p1012.end());
+
+  // Compare center pixel with PointResponse result
+  std::unique_ptr<PointResponse> point_response =
+      telescope->GetPointResponse(time);
+  BOOST_CHECK(nullptr != dynamic_cast<AiryPoint*>(point_response.get()));
+
+  // Use ComputeAllStations (should be a repetitive call to CalculateStation)
+  std::vector<std::complex<float>> point_response_buffer(
+      4 * telescope->GetNrStations());
+  point_response->ResponseAllStations(
+      everybeam::BeamMode::kFull, point_response_buffer.data(), coord_system.ra,
+      coord_system.dec, frequency, 0);
+
+  BOOST_CHECK_EQUAL_COLLECTIONS(point_response_buffer.begin(),
+                                point_response_buffer.begin() + 4,
+                                antenna_buffer.begin() + offset_88,
+                                antenna_buffer.begin() + offset_88 + 4);
+  // Check if point response equal for all stations
+  for (size_t i = 0; i < telescope->GetNrStations(); ++i) {
+    BOOST_CHECK_EQUAL_COLLECTIONS(point_response_buffer.begin() + i * 4,
+                                  point_response_buffer.begin() + 4 * (i + 1),
+                                  point_response_buffer.begin(),
+                                  point_response_buffer.begin() + 4);
+  }
+}
+
+BOOST_AUTO_TEST_SUITE_END()

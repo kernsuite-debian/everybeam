@@ -22,8 +22,7 @@ namespace aocommon {
  * - Exactly std::distance(first, last) applications of \a pred
  * - At most std::distance(first, last) applications of \a op
  */
-template <class InputIt, class OutputIt, class UnaryPredicate,
-          class UnaryOperation>
+template <class InputIt, class OutputIt, class UnaryPredicate, class UnaryOperation>
 #if __cplusplus > 201402L
 constexpr
 #endif

@@ -15,8 +15,11 @@ set_target_properties(skamidbeam PROPERTIES LIBRARY_OUTPUT_NAME
 target_include_directories(
   skamidbeam PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>)
 
+target_link_libraries(skamidbeam PRIVATE Boost::boost)
+
 # install libeverybeam-skamidbeam.so
 install(
   TARGETS skamidbeam
+  COMPONENT libraries
   EXPORT EveryBeamTargets
-  DESTINATION lib)
+  DESTINATION ${INSTALL_LIBDIR})

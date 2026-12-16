@@ -1,9 +1,11 @@
 // Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <boost/test/tools/interface.hpp>
 #include <boost/test/unit_test.hpp>
 
-#include "facetimage.h"
+#include "facets/facetimage.h"
+
 #include "tfacet.h"
 
 #include <aocommon/uvector.h>
@@ -27,6 +29,7 @@ const size_t kImageSize = 100;
 const size_t kNTerms = 2;
 const double kPadding = 1.25;
 const size_t kAlign = 4;
+const bool kMakeSquare = true;
 
 /// Creates a facet with pixels (0, 0), (size, 0), (size, size), (0, size).
 Facet CreateSquareFacet(size_t size) {
@@ -137,10 +140,8 @@ BOOST_AUTO_TEST_CASE(set_facet) {
 
   // Padding increases the facet to -5...45.
   // Alignment rounds -5 down to -6 and 45 up to 46, yielding (46 -- 6) % 4 = 0
-  BOOST_CHECK_EQUAL(facet.GetUntrimmedBoundingBox().Min(),
-                    PixelPosition(-6, -6));
-  BOOST_CHECK_EQUAL(facet.GetUntrimmedBoundingBox().Max(),
-                    PixelPosition(46, 46));
+  BOOST_CHECK_EQUAL(facet.GetUntrimmedBoundingBox().Min(), PixelPosition(-6, -6));
+  BOOST_CHECK_EQUAL(facet.GetUntrimmedBoundingBox().Max(), PixelPosition(46, 46));
 
   FacetImage fi(kImageSize, kImageSize, kNTerms);
   // Facet is uninitialized upon construction
@@ -152,14 +153,10 @@ BOOST_AUTO_TEST_CASE(set_facet) {
   BOOST_CHECK(fi.GetFacet());
 
   // Repeat checks above on facet returned by FacetImage::GetFacet()
-  BOOST_CHECK_EQUAL(fi.GetFacet()->GetTrimmedBoundingBox().Min(),
-                    PixelPosition(0, 0));
-  BOOST_CHECK_EQUAL(fi.GetFacet()->GetTrimmedBoundingBox().Max(),
-                    PixelPosition(40, 40));
-  BOOST_CHECK_EQUAL(fi.GetFacet()->GetUntrimmedBoundingBox().Min(),
-                    PixelPosition(-6, -6));
-  BOOST_CHECK_EQUAL(fi.GetFacet()->GetUntrimmedBoundingBox().Max(),
-                    PixelPosition(46, 46));
+  BOOST_CHECK_EQUAL(fi.GetFacet()->GetTrimmedBoundingBox().Min(), PixelPosition(0, 0));
+  BOOST_CHECK_EQUAL(fi.GetFacet()->GetTrimmedBoundingBox().Max(), PixelPosition(40, 40));
+  BOOST_CHECK_EQUAL(fi.GetFacet()->GetUntrimmedBoundingBox().Min(), PixelPosition(-6, -6));
+  BOOST_CHECK_EQUAL(fi.GetFacet()->GetUntrimmedBoundingBox().Max(), PixelPosition(46, 46));
 
   // Check image dimensions derived from facet
   BOOST_CHECK_EQUAL(fi.Width(), 40);
@@ -258,8 +255,7 @@ BOOST_AUTO_TEST_CASE(add_to_image) {
 
   // Make a facet in the lower left corner and upper right corner
   // (please note coord system conventions!)
-  std::vector<Coord> coordinates1{
-      {0.1, -0.05}, {0.05, -0.05}, {0.05, -0.03}, {0.1, -0.03}};
+  std::vector<Coord> coordinates1{{0.1, -0.05}, {0.05, -0.05}, {0.05, -0.03}, {0.1, -0.03}};
   std::vector<Coord> coordinates2;
 
   for (const Coord& coordinate : coordinates1) {
@@ -302,14 +298,11 @@ BOOST_AUTO_TEST_CASE(add_to_image) {
   for (size_t term = 0; term < kNTerms; ++term) {
     for (int y = 0; y < static_cast<int>(data.image_height); ++y) {
       for (int x = 0; x < static_cast<int>(data.image_width); ++x) {
-        const float result_pixel =
-            output_images[term][y * data.image_width + x];
-        if (y >= box1.Min().y && y < box1.Max().y && x >= box1.Min().x &&
-            x < box1.Max().x) {
+        const float result_pixel = output_images[term][y * data.image_width + x];
+        if (y >= box1.Min().y && y < box1.Max().y && x >= box1.Min().x && x < box1.Max().x) {
           // Check if "facet1" value was assigned.
           BOOST_CHECK_CLOSE(result_pixel, 1 + term * 2, 1e-8);
-        } else if (y >= box2.Min().y && y < box2.Max().y && x >= box2.Min().x &&
-                   x < box2.Max().x) {
+        } else if (y >= box2.Min().y && y < box2.Max().y && x >= box2.Min().x && x < box2.Max().x) {
           // Check if "facet2" value was assigned.
           BOOST_CHECK_CLOSE(result_pixel, 2 + term * 2, 1e-8);
         } else {
@@ -345,8 +338,7 @@ BOOST_AUTO_TEST_CASE(make_mask) {
 
 BOOST_AUTO_TEST_CASE(add_with_mask) {
   FacetImage facet_image = MakeTriangleFacetImage();
-  std::fill_n(facet_image.Data(0), facet_image.Width() * facet_image.Height(),
-              4.0f);
+  std::fill_n(facet_image.Data(0), facet_image.Width() * facet_image.Height(), 4.0f);
 
   const size_t full_width = facet_image.FullImageWidth();
   const size_t full_height = facet_image.FullImageHeight();
@@ -357,8 +349,7 @@ BOOST_AUTO_TEST_CASE(add_with_mask) {
   mask[0] = 1.0;  // Make one weight outside bounding box different to test this
                   // works too
   facet_image.AddWithMask(full_image.Data(), weight_image.Data(), mask, 0);
-  const size_t offset =
-      facet_image.OffsetX() + facet_image.OffsetY() * full_width;
+  const size_t offset = facet_image.OffsetX() + facet_image.OffsetY() * full_width;
   size_t image_modifications = 0;
   for (size_t y = 0; y != facet_image.Height(); ++y) {
     for (size_t x = 0; x != facet_image.Width(); ++x) {
@@ -366,23 +357,49 @@ BOOST_AUTO_TEST_CASE(add_with_mask) {
         BOOST_CHECK_CLOSE_FRACTION(full_image[offset], 7.0f, 1e-6);
         BOOST_CHECK_CLOSE_FRACTION(weight_image[offset], 11.0f, 1e-6);
       } else {
-        bool image_changed =
-            std::fabs(full_image[offset + x + y * full_width] - 3.0f) > 1e-6;
-        bool weight_changed =
-            std::fabs(weight_image[offset + x + y * full_width] - 10.0f) > 1e-6;
+        bool image_changed = std::fabs(full_image[offset + x + y * full_width] - 3.0f) > 1e-6;
+        bool weight_changed = std::fabs(weight_image[offset + x + y * full_width] - 10.0f) > 1e-6;
         BOOST_CHECK(image_changed == weight_changed);
         if (image_changed) {
           ++image_modifications;
-          BOOST_CHECK_CLOSE_FRACTION(full_image[offset + x + y * full_width],
-                                     5.0f, 1e-6);
-          BOOST_CHECK_CLOSE_FRACTION(weight_image[offset + x + y * full_width],
-                                     10.5f, 1e-6);
+          BOOST_CHECK_CLOSE_FRACTION(full_image[offset + x + y * full_width], 5.0f, 1e-6);
+          BOOST_CHECK_CLOSE_FRACTION(weight_image[offset + x + y * full_width], 10.5f, 1e-6);
         }
       }
     }
   }
   // Facet contains 34 pixels (see nr of Xes in the make_mask test)
   BOOST_CHECK_EQUAL(image_modifications, 34);
+}
+
+BOOST_AUTO_TEST_CASE(add_with_mask_with_negative_offsets) {
+  // Properties of the main image:
+  Facet::InitializationData data(kScale, 32);
+  data.padding = kPadding;
+  data.align = kAlign;
+  data.make_square = kMakeSquare;
+
+  // The following definition creates a facet with negative offsets (-4 in both x and y direction).
+  std::vector<Coord> coordinates{{-0.01, 0.05}, {0.05, 0.05}, {0.01, -0.15}, {-0.05, -0.15}};
+  const Facet facet(data, std::move(coordinates));
+
+  constexpr size_t kOneTerm = 1;
+  FacetImage facet_image(data.image_width, data.image_height, kOneTerm);
+  facet_image.SetFacet(facet, false);
+
+  // Verify that the facet is indeed negative.
+  BOOST_TEST(facet_image.OffsetX() < 0);
+  BOOST_TEST(facet_image.OffsetY() < 0);
+
+  std::fill_n(facet_image.Data(0), facet_image.Width() * facet_image.Height(), 4.0f);
+
+  const size_t full_width = facet_image.FullImageWidth();
+  const size_t full_height = facet_image.FullImageHeight();
+  aocommon::Image full_image(full_width, full_height, 3.0f);
+  aocommon::Image weight_image(full_width, full_height, 10.0f);
+  aocommon::Image mask = facet_image.MakeMask();
+
+  facet_image.AddWithMask(full_image.Data(), weight_image.Data(), mask, 0);
 }
 
 BOOST_AUTO_TEST_CASE(multiply_image_inside_facet) {
@@ -394,8 +411,7 @@ BOOST_AUTO_TEST_CASE(multiply_image_inside_facet) {
 
   // Make a facet in the lower left corner and upper right corner
   // (please note coord system conventions!)
-  std::vector<Coord> coordinates1{
-      {0.1, -0.05}, {0.05, -0.05}, {0.05, -0.03}, {0.1, -0.03}};
+  std::vector<Coord> coordinates1{{0.1, -0.05}, {0.05, -0.05}, {0.05, -0.03}, {0.1, -0.03}};
   std::vector<Coord> coordinates2;
 
   for (const Coord& coordinate : coordinates1) {
@@ -430,14 +446,11 @@ BOOST_AUTO_TEST_CASE(multiply_image_inside_facet) {
   for (size_t term = 0; term < kNTerms; ++term) {
     for (int y = 0; y < static_cast<int>(data.image_height); ++y) {
       for (int x = 0; x < static_cast<int>(data.image_width); ++x) {
-        const float result_pixel =
-            output_images[term][y * data.image_width + x];
-        if (y >= box1.Min().y && y < box1.Max().y && x >= box1.Min().x &&
-            x < box1.Max().x) {
+        const float result_pixel = output_images[term][y * data.image_width + x];
+        if (y >= box1.Min().y && y < box1.Max().y && x >= box1.Min().x && x < box1.Max().x) {
           // Check if "facet1" value was assigned.
           BOOST_CHECK_CLOSE(result_pixel, 2.0f, 1e-8);
-        } else if (y >= box2.Min().y && y < box2.Max().y && x >= box2.Min().x &&
-                   x < box2.Max().x) {
+        } else if (y >= box2.Min().y && y < box2.Max().y && x >= box2.Min().x && x < box2.Max().x) {
           // Check if "facet2" value was assigned.
           BOOST_CHECK_CLOSE(result_pixel, 4.0f, 1e-8);
         } else {

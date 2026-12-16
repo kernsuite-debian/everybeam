@@ -4,15 +4,16 @@
 #ifndef EVERYBEAM_ATERMS_ATERM_CONFIG_H
 #define EVERYBEAM_ATERMS_ATERM_CONFIG_H
 
-#include "atermbase.h"
-#include "atermbeam.h"
-#include "../options.h"
-
 #include <string>
 #include <vector>
 
 #include <aocommon/coordinatesystem.h>
 #include <aocommon/uvector.h>
+
+#include "atermbase.h"
+#include "atermbeam.h"
+#include "../common/types.h"
+#include "../options.h"
 
 namespace casacore {
 class MeasurementSet;
@@ -23,7 +24,7 @@ namespace aterms {
 
 class ParsetProvider;
 
-class [[gnu::visibility("default")]] ATermConfig final : public ATermBase {
+class EVERYBEAM_VISIBLE ATermConfig final : public ATermBase {
  public:
   ATermConfig(size_t n_antennas,
               const aocommon::CoordinateSystem& coordinate_system,
@@ -45,7 +46,7 @@ class [[gnu::visibility("default")]] ATermConfig final : public ATermBase {
             const std::string& ms_filename = "");
 
   /** Reimplemented from ATermBase */
-  bool Calculate(std::complex<float> * buffer, double time, double frequency,
+  bool Calculate(std::complex<float>* buffer, double time, double frequency,
                  size_t fieldId, const double* uvwInM) override;
 
   /** Reimplemented from ATermBase */

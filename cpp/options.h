@@ -26,6 +26,7 @@ struct Options {
   // - in case of MWA, this should be the path to the file (absolute/relative)
   // - in case of LOBES, this should be the directory containing LOBES
   // coefficient files
+  // - in case of EEP, this should be the path to the EEP grid file
   std::string coeff_path = "";
   BeamNormalisationMode beam_normalisation_mode = BeamNormalisationMode::kNone;
 
@@ -37,6 +38,9 @@ struct Options {
 
   // MWA specific (Lofar probably will follow)
   bool frequency_interpolation = false;
+
+  // SKA-Low specific
+  size_t max_l = 0;
 };
 
 struct ATermSettings {

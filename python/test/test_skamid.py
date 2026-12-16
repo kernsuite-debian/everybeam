@@ -1,13 +1,14 @@
 # Copyright (C) 2022 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import everybeam as eb
-import pytest
 import os
-from subprocess import check_call
-import numpy as np
 import warnings
+from subprocess import check_call
 
+import numpy as np
+import pytest
+
+import everybeam as eb
 
 EVERYBEAM_BASE_URL = "https://support.astron.nl/software/ci_data/EveryBeam/"
 DATADIR = os.environ["DATA_DIR"]
@@ -42,8 +43,7 @@ def skamid_setup():
     }
 
 
-@pytest.mark.parametrize("settings", [pytest.lazy_fixture("skamid_setup")])
-def test_skamid_analytical(settings):
+def test_skamid_analytical(skamid_setup):
     """
     Compare SKA-mid (analytical) gridded response against results obtained with
     RASCIL
@@ -59,19 +59,19 @@ def test_skamid_analytical(settings):
         )
         return
 
-    ms_path = os.path.join(DATADIR, settings["filename"])
+    ms_path = os.path.join(DATADIR, skamid_setup["filename"])
     rascil_fits = os.path.join(DATADIR, RASCIL_FITS)
 
     telescope = eb.load_telescope(
-        ms_path, element_response_model=settings["response_model"]
+        ms_path, element_response_model=skamid_setup["response_model"]
     )
     assert type(telescope) is eb.SkaMid
 
     grid_response = telescope.gridded_response(
-        settings["coordinate_system"],
-        settings["time"],
-        settings["freq"],
-        settings["station_id"],
+        skamid_setup["coordinate_system"],
+        skamid_setup["time"],
+        skamid_setup["freq"],
+        skamid_setup["station_id"],
     )
 
     rascil_response = fits.open(rascil_fits)[0].data

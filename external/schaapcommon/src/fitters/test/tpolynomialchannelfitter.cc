@@ -1,7 +1,7 @@
 // Copyright (C) 2022 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "polynomialchannelfitter.h"
+#include "fitters/polynomialchannelfitter.h"
 
 #include <boost/test/unit_test.hpp>
 #include <boost/test/tools/floating_point_comparison.hpp>
@@ -36,12 +36,9 @@ BOOST_AUTO_TEST_CASE(fit_squared_function) {
 
   // Fit to function x^2
   std::vector<double> terms;
-  fitter.AddDataPoint(
-      0, 7.0 / 3.0);  // int_{x=1}^2 x^2 / 1 = 1/3 (2^3 - 1^3) = 7/3
-  fitter.AddDataPoint(
-      1, 19.0 / 3.0);  // int_{x=2}^2 x^2 / 1 = 1/3 (3^3 - 2^3) = 19/3
-  fitter.AddDataPoint(
-      2, 37.0 / 3.0);  // int_{x=3}^4 x^2 / 1 = 1/3 (4^3 - 3^3) = 37/3
+  fitter.AddDataPoint(0, 7.0 / 3.0);   // int_{x=1}^2 x^2 / 1 = 1/3 (2^3 - 1^3) = 7/3
+  fitter.AddDataPoint(1, 19.0 / 3.0);  // int_{x=2}^2 x^2 / 1 = 1/3 (3^3 - 2^3) = 19/3
+  fitter.AddDataPoint(2, 37.0 / 3.0);  // int_{x=3}^4 x^2 / 1 = 1/3 (4^3 - 3^3) = 37/3
   fitter.Fit(terms, 3);
 
   BOOST_CHECK_LT(terms[0], 1.0e-3);
@@ -57,12 +54,9 @@ BOOST_AUTO_TEST_CASE(fit_irregular_channels) {
 
   // Fit to function x^2
   std::vector<double> terms;
-  fitter.AddDataPoint(
-      0, 8.0 / 6.0);  // int_{x=0}^2 x^2 / 2 = 1/3 (2^3 - 0^3) = 8/6
-  fitter.AddDataPoint(
-      1, 19.0 / 3.0);  // int_{x=2}^3 x^2 / 1 = 1/3 (3^3 - 2^3) = 19/3
-  fitter.AddDataPoint(
-      2, 189.0 / 9.0);  // int_{x=3}^6 x^2 / 3 = 1/3 (6^3 - 3^3) = 189/9
+  fitter.AddDataPoint(0, 8.0 / 6.0);    // int_{x=0}^2 x^2 / 2 = 1/3 (2^3 - 0^3) = 8/6
+  fitter.AddDataPoint(1, 19.0 / 3.0);   // int_{x=2}^3 x^2 / 1 = 1/3 (3^3 - 2^3) = 19/3
+  fitter.AddDataPoint(2, 189.0 / 9.0);  // int_{x=3}^6 x^2 / 3 = 1/3 (6^3 - 3^3) = 189/9
   fitter.Fit(terms, 3);
 
   BOOST_CHECK_LT(terms[0], 1.0e-3);
@@ -78,12 +72,9 @@ BOOST_AUTO_TEST_CASE(fit_squared_missing_bandwidth) {
 
   // Fit to function x^2
   std::vector<double> terms;
-  fitter.AddDataPoint(
-      0, 8.0 / 6.0);  // int_{x=0}^2 x^2 / 2 = 1/2 (2^3 - 0^3) = 8/6
-  fitter.AddDataPoint(
-      1, 728.0 / 6.0);  // int_{x=10}^12 x^2 / 1 = 1/2 (12^3 - 10^3) = 728/6
-  fitter.AddDataPoint(
-      2, 2648.0 / 6.0);  // int_{x=3}^6 x^2 / 3 = 1/2 (22^3 - 20^3) = 2648/6
+  fitter.AddDataPoint(0, 8.0 / 6.0);     // int_{x=0}^2 x^2 / 2 = 1/2 (2^3 - 0^3) = 8/6
+  fitter.AddDataPoint(1, 728.0 / 6.0);   // int_{x=10}^12 x^2 / 1 = 1/2 (12^3 - 10^3) = 728/6
+  fitter.AddDataPoint(2, 2648.0 / 6.0);  // int_{x=3}^6 x^2 / 3 = 1/2 (22^3 - 20^3) = 2648/6
   fitter.Fit(terms, 3);
 
   BOOST_CHECK_LT(terms[0], 1.0e-3);
@@ -92,10 +83,8 @@ BOOST_AUTO_TEST_CASE(fit_squared_missing_bandwidth) {
 }
 
 double integrate(double xa, double xb, double a, double b, double c, double d) {
-  return ((a * xb + b * xb * xb / 2.0 + c * xb * xb * xb / 3.0 +
-           d * xb * xb * xb * xb / 4.0) -
-          (a * xa + b * xa * xa / 2.0 + c * xa * xa * xa / 3.0 +
-           d * xa * xa * xa * xa / 4.0)) /
+  return ((a * xb + b * xb * xb / 2.0 + c * xb * xb * xb / 3.0 + d * xb * xb * xb * xb / 4.0) -
+          (a * xa + b * xa * xa / 2.0 + c * xa * xa * xa / 3.0 + d * xa * xa * xa * xa / 4.0)) /
          (xb - xa);
 }
 

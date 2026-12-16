@@ -8,13 +8,15 @@
 #include <utility>
 #include <vector>
 
-#include <xtensor/xarray.hpp>
-#include <xtensor/xview.hpp>
+#include <xtensor/containers/xarray.hpp>
+#include <xtensor/views/xview.hpp>
+
+#include "../common/types.h"
 
 namespace everybeam {
 namespace aterms {
 
-class [[gnu::visibility("default")]] KlFitter {
+class EVERYBEAM_VISIBLE KlFitter {
  public:
   KlFitter(std::size_t subgrid_size, int order,
            const std::vector<std::pair<float, float>>& directions);

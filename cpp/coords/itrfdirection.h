@@ -27,7 +27,7 @@ class ITRFDirection {
   ITRFDirection(const vector2r_t& direction);
   ITRFDirection(const vector3r_t& direction);
 
-  vector3r_t at(real_t time) const;
+  vector3r_t at(double time) const;
 
   const static vector3r_t& LOFARPosition() { return lofar_position_; }
 

@@ -16,6 +16,7 @@
 
 #include "atermbase.h"
 #include "cache.h"
+#include "../common/types.h"
 
 namespace everybeam {
 namespace aterms {
@@ -28,8 +29,7 @@ class FourierFitter;
  * leading to aterms that have both limited support and
  * an exact reconstruction at the points of interest.
  */
-class [[gnu::visibility("default")]] FourierFittingATerm final
-    : public ATermBase {
+class EVERYBEAM_VISIBLE FourierFittingATerm final : public ATermBase {
  public:
   /**
    * @brief Constructs FourierFittingATerm
@@ -66,7 +66,7 @@ class [[gnu::visibility("default")]] FourierFittingATerm final
    * @return true Results are updated
    * @return false No need to update the result, cached result can be used
    */
-  bool Calculate(std::complex<float> * buffer, double time, double frequency,
+  bool Calculate(std::complex<float>* buffer, double time, double frequency,
                  size_t field_id, const double* uvw_in_m) override;
 
   /**

@@ -46,15 +46,35 @@ void InitElementResponse(py::module& m) {
              R"pbdoc(
         LOBEs element response model
        )pbdoc")
+      .value("lwa", ElementResponseModel::kLwa,
+             R"pbdoc(
+        LWA element response model
+       )pbdoc")
       .value("oskar_dipole", ElementResponseModel::kOSKARDipole,
              R"pbdoc(
         SKA dipole element response model
        )pbdoc")
+      .value("oskar_dipole_cos", ElementResponseModel::kOSKARDipoleCos,
+             R"pbdoc(
+        SKA dipole element response model with cos taper
+       )pbdoc")
+      .value("skala40_wave", ElementResponseModel::kOSKARSphericalWave,
+             R"pbdoc(
+        SKALA 4.0 element response model
+      )pbdoc")
       .value("skala40_spherical", ElementResponseModel::kOSKARSphericalWave,
              R"pbdoc(
         Use SKALA 4.0 element response model. Please note that this response model is somewhat misleadingly named
         OSKAR spherical wave internally (ElementResponseModel::kOSKARSphericalWave). This will be refactored in the future.
        )pbdoc")
+      .value("skalow_feko", ElementResponseModel::kSkaLowFeko,
+             R"pbdoc(
+        SKA-Low spherical harmonics with FEKO coefficients element response model
+      )pbdoc")
+      .value("gridded_eep", ElementResponseModel::kGriddedEep,
+             R"pbdoc(
+        Element response model using an averaged grid of EEP values
+      )pbdoc")
       .export_values();
 
   py::class_<ElementResponse, std::shared_ptr<ElementResponse>>(
@@ -62,8 +82,9 @@ void InitElementResponse(py::module& m) {
       .def_static(
           "create",
           [](const ElementResponseModel model, const std::string& name) {
-            return ElementResponse::GetInstance(model, name,
-                                                everybeam::Options());
+            everybeam::Options options;
+            options.element_response_model = model;
+            return ElementResponse::GetInstance(options, name);
           },
           R"pbdoc(
         Creates an element response object.
@@ -83,9 +104,10 @@ void InitElementResponse(py::module& m) {
       .def_static(
           "create",
           [](const std::string& model, const std::string& name) {
-            return ElementResponse::GetInstance(
-                everybeam::ElementResponseModelFromString(model), name,
-                everybeam::Options());
+            everybeam::Options options;
+            options.element_response_model =
+                everybeam::ElementResponseModelFromString(model);
+            return ElementResponse::GetInstance(options, name);
           },
           R"pbdoc(
         Creates an element response object.
@@ -111,6 +133,29 @@ void InitElementResponse(py::module& m) {
         everybeam.ElementResponseModel
             The model of the element response
        )pbdoc")
+      .def_static(
+          "create",
+          [](const everybeam::Options& options, const std::string& name) {
+            return ElementResponse::GetInstance(options, name);
+          },
+          R"pbdoc(
+        Creates an element response object based on the given options.
+
+        Parameters
+        ----------
+        options: everybeam.Options
+            Options for creating the element response object.
+            The element_response_model member must be set to the model type.
+            The coeff_path member is also required for various model types.
+        station: string
+            Station name, which is required for various model types.
+
+        Returns
+        -------
+        An ElementResponse object for the given model.
+       )pbdoc",
+          py::return_value_policy::reference, py::arg("options"),
+          py::arg("name") = "")
       .def(
           "response",
           [](const ElementResponse& self, const py::array_t<double>& freq,
@@ -124,18 +169,20 @@ void InitElementResponse(py::module& m) {
             result_shape.push_back(2);
             result_shape.push_back(2);
             py::array_t<std::complex<double>> result(result_shape);
+            // DO NOT reinterpret_cast<aocommon::MC2x2*>(result_ptr) !
+            // AVX instructions using that pointer may give segmentation faults
+            // since result_ptr may not be aligned to 32 bytes.
+            std::complex<double>* result_ptr = result.mutable_data();
 
             const double* freq_data = freq.data();
             const double* theta_data = theta.data();
             const double* phi_data = phi.data();
-            auto result_data =
-                reinterpret_cast<aocommon::MC2x2*>(result.mutable_data());
-            // Verify that the reinterpret_cast is allowed.
-            static_assert(sizeof(aocommon::MC2x2) == 2 * 4 * sizeof(double));
 
             for (py::ssize_t i = 0; i < freq.size(); ++i) {
-              result_data[i] =
+              const aocommon::MC2x2 response =
                   self.Response(freq_data[i], theta_data[i], phi_data[i]);
+              response.AssignTo(result_ptr);
+              result_ptr += 4;  // An aocommon::MC2x2 has 4 complex doubles.
             }
             return result;
           },
@@ -177,17 +224,21 @@ void InitElementResponse(py::module& m) {
             result_shape.push_back(2);
             result_shape.push_back(2);
             py::array_t<std::complex<double>> result(result_shape);
+            // DO NOT reinterpret_cast<aocommon::MC2x2*>(result_ptr) !
+            // AVX instructions using that pointer may give segmentation faults
+            // since result_ptr may not be aligned to 32 bytes.
+            std::complex<double>* result_ptr = result.mutable_data();
 
             const int* id_data = element_id.data();
             const double* freq_data = freq.data();
             const double* theta_data = theta.data();
             const double* phi_data = phi.data();
-            auto result_data =
-                reinterpret_cast<aocommon::MC2x2*>(result.mutable_data());
 
             for (py::ssize_t i = 0; i < freq.size(); ++i) {
-              result_data[i] = self.Response(id_data[i], freq_data[i],
-                                             theta_data[i], phi_data[i]);
+              const aocommon::MC2x2 response = self.Response(
+                  id_data[i], freq_data[i], theta_data[i], phi_data[i]);
+              response.AssignTo(result_ptr);
+              result_ptr += 4;  // An aocommon::MC2x2 has 4 complex doubles.
             }
             return result;
           },

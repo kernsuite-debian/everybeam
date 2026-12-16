@@ -9,8 +9,9 @@ set -e
 ARCHIVE=$1
 MS=$2
 
-if [ ! -f $MS/table.f0 ] ; then
+if [ ! -f $MS/table.dat ]; then
     if [ ! -f $ARCHIVE ]; then
+        echo $MS not found, downloading $ARCHIVE...
         wget -q https://support.astron.nl/software/ci_data/EveryBeam/$ARCHIVE
     fi
 

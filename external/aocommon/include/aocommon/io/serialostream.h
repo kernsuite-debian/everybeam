@@ -9,7 +9,35 @@
 #include <vector>
 
 namespace aocommon {
+namespace details {
 
+/**
+ * Determines if a type is of type complex<T>, where T can be anything.
+ * Use by @ref SerialOStream::Vector().
+ */
+template <typename T>
+struct is_complex_t : public std::false_type {};
+template <typename T>
+struct is_complex_t<std::complex<T>> : public std::true_type {};
+}  // namespace details
+
+/**
+ * An output stream that is used for serialization of objects, particularly with
+ * the aim to send objects over a network as binary data. All streamed
+ * data is stored in a memory buffer. This buffer can then retrieved for
+ * sending, and upon reception objects can be unserialized using the
+ * @ref SerialIStream class.
+ *
+ * This class is (purposely) not a std::stream class, as its behaviour and
+ * implementation is quite different.
+ *
+ * The interface of this class allows serializing the basic C++ types to
+ * binary form. It is purposely verbose about the type and its size, instead
+ * of relying on function overloading, as to prevent serializing e.g. size_t
+ * to 32 bit on one machine and 64 bit on another. The interface between this
+ * class and @ref SerialIStream are similar, with the aim to make it possible to
+ * implement Serialize and Unserialize functions that look very similar.
+ */
 class SerialOStream {
  public:
   SerialOStream() {}
@@ -60,9 +88,7 @@ class SerialOStream {
 
   SerialOStream& CDouble(std::complex<double> value) { return write(value); }
 
-  SerialOStream& CLDouble(std::complex<long double> value) {
-    return write(value);
-  }
+  SerialOStream& CLDouble(std::complex<long double> value) { return write(value); }
 
   SerialOStream& String(const std::string& str) {
     UInt64(str.size());
@@ -78,12 +104,12 @@ class SerialOStream {
    */
   template <typename T>
   SerialOStream& Vector(const std::vector<T>& values) {
+    static_assert(std::is_trivial_v<T> || details::is_complex_t<T>());
     uint64_t size = values.size();
     UInt64(size);
     size_t n = values.size() * sizeof(T);
     unsigned char* block = Chunk(n);
-    const unsigned char* valuePtr =
-        reinterpret_cast<const unsigned char*>(values.data());
+    const unsigned char* valuePtr = reinterpret_cast<const unsigned char*>(values.data());
     std::copy_n(valuePtr, n, block);
     return *this;
   }
@@ -97,8 +123,7 @@ class SerialOStream {
    */
   template <typename T>
   SerialOStream& VectorUInt64(const std::vector<T>& values) {
-    static_assert(sizeof(T) <= sizeof(uint64_t),
-                  "Vector value type is larger than 64 bits");
+    static_assert(sizeof(T) <= sizeof(uint64_t), "Vector value type is larger than 64 bits");
     UInt64(values.size());
     for (const T& v : values) UInt64(v);
     return *this;

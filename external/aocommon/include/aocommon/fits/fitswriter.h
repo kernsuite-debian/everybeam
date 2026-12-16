@@ -109,15 +109,13 @@ class FitsWriter : public FitsBase {
 
   void WriteMask(const std::string& filename, const bool* mask) const {
     aocommon::UVector<float> maskAsImage(_width * _height);
-    for (size_t i = 0; i != _width * _height; ++i)
-      maskAsImage[i] = mask[i] ? 1.0 : 0.0;
+    for (size_t i = 0; i != _width * _height; ++i) maskAsImage[i] = mask[i] ? 1.0 : 0.0;
     Write(filename, maskAsImage.data());
   }
 
   void StartMulti(const std::string& filename) {
     if (_multiFPtr != nullptr)
-      throw std::runtime_error(
-          "StartMulti() called twice without calling FinishMulti()");
+      throw std::runtime_error("StartMulti() called twice without calling FinishMulti()");
     _multiFilename = filename;
     writeHeaders(_multiFPtr, _multiFilename, _extraDimensions);
     _currentPixel.assign(_extraDimensions.size() + 2, 1);
@@ -125,8 +123,7 @@ class FitsWriter : public FitsBase {
 
   template <typename NumType>
   void AddToMulti(const NumType* image) {
-    if (_multiFPtr == nullptr)
-      throw std::runtime_error("AddToMulti() called before StartMulti()");
+    if (_multiFPtr == nullptr) throw std::runtime_error("AddToMulti() called before StartMulti()");
     writeImage(_multiFPtr, _multiFilename, image, _currentPixel.data());
     size_t index = 2;
     _currentPixel[index]++;
@@ -146,8 +143,7 @@ class FitsWriter : public FitsBase {
   }
 
   void SetBeamInfo(double widthRad) { SetBeamInfo(widthRad, widthRad, 0.0); }
-  void SetBeamInfo(double majorAxisRad, double minorAxisRad,
-                   double positionAngleRad) {
+  void SetBeamInfo(double majorAxisRad, double minorAxisRad, double positionAngleRad) {
     _hasBeam = true;
     _beamMajorAxisRad = majorAxisRad;
     _beamMinorAxisRad = minorAxisRad;
@@ -163,15 +159,13 @@ class FitsWriter : public FitsBase {
     _width = width;
     _height = height;
   }
-  void SetImageDimensions(size_t width, size_t height, double pixelSizeX,
-                          double pixelSizeY) {
+  void SetImageDimensions(size_t width, size_t height, double pixelSizeX, double pixelSizeY) {
     SetImageDimensions(width, height);
     _pixelSizeX = pixelSizeX;
     _pixelSizeY = pixelSizeY;
   }
-  void SetImageDimensions(size_t width, size_t height, double phaseCentreRA,
-                          double phaseCentreDec, double pixelSizeX,
-                          double pixelSizeY) {
+  void SetImageDimensions(size_t width, size_t height, double phaseCentreRA, double phaseCentreDec,
+                          double pixelSizeX, double pixelSizeY) {
     SetImageDimensions(width, height, pixelSizeX, pixelSizeY);
     _phaseCentreRA = phaseCentreRA;
     _phaseCentreDec = phaseCentreDec;
@@ -181,29 +175,19 @@ class FitsWriter : public FitsBase {
     _bandwidth = bandwidth;
   }
   void SetDate(double dateObs) { _dateObs = dateObs; }
-  void SetPolarization(aocommon::PolarizationEnum polarization) {
-    _polarization = polarization;
-  }
+  void SetPolarization(aocommon::PolarizationEnum polarization) { _polarization = polarization; }
   Unit GetUnit() const { return _unit; }
   void SetUnit(Unit unit) { _unit = unit; }
   void SetIsUV(bool isUV) { _isUV = isUV; }
-  void SetTelescopeName(const std::string& telescopeName) {
-    _telescopeName = telescopeName;
-  }
+  void SetTelescopeName(const std::string& telescopeName) { _telescopeName = telescopeName; }
   void SetObserver(const std::string& observer) { _observer = observer; }
-  void SetObjectName(const std::string& objectName) {
-    _objectName = objectName;
-  }
+  void SetObjectName(const std::string& objectName) { _objectName = objectName; }
   void SetOrigin(const std::string& origin, const std::string& comment) {
     _origin = origin;
     _originComment = comment;
   }
-  void SetHistory(const std::vector<std::string>& history) {
-    _history = history;
-  }
-  void AddHistory(const std::string& historyLine) {
-    _history.push_back(historyLine);
-  }
+  void SetHistory(const std::vector<std::string>& history) { _history = history; }
+  void AddHistory(const std::string& historyLine) { _history.push_back(historyLine); }
 
   void SetMetadata(const FitsReader& reader) {
     _width = reader.ImageWidth();
@@ -270,8 +254,7 @@ class FitsWriter : public FitsBase {
     if (_extraNumKeywords.count(name) != 0) _extraNumKeywords.erase(name);
     if (_extraStringKeywords.count(name) != 0) _extraStringKeywords.erase(name);
   }
-  void SetExtraStringKeywords(
-      const std::map<std::string, std::string>& keywords) {
+  void SetExtraStringKeywords(const std::map<std::string, std::string>& keywords) {
     _extraStringKeywords = keywords;
   }
   void SetExtraNumKeywords(const std::map<std::string, double>& keywords) {
@@ -288,18 +271,15 @@ class FitsWriter : public FitsBase {
 
   void CopyDoubleKeywordIfExists(FitsReader& reader, const char* keywordName) {
     double v;
-    if (reader.ReadDoubleKeyIfExists(keywordName, v))
-      SetExtraKeyword(keywordName, v);
+    if (reader.ReadDoubleKeyIfExists(keywordName, v)) SetExtraKeyword(keywordName, v);
   }
 
   void CopyStringKeywordIfExists(FitsReader& reader, const char* keywordName) {
     std::string v;
-    if (reader.ReadStringKeyIfExists(keywordName, v))
-      SetExtraKeyword(keywordName, v);
+    if (reader.ReadStringKeyIfExists(keywordName, v)) SetExtraKeyword(keywordName, v);
   }
 
-  static void MJDToHMS(double mjd, int& hour, int& minutes, int& seconds,
-                       int& deciSec) {
+  static void MJDToHMS(double mjd, int& hour, int& minutes, int& seconds, int& deciSec) {
     // It might seem one can calculate each of these immediately
     // without adjusting 'mjd', but this way circumvents some
     // catastrophic rounding problems, where "0:59.9" might end up
@@ -314,6 +294,23 @@ class FitsWriter : public FitsBase {
     mjd -= double(minutes) / (60.0 * 24.0);
 
     hour = int(fmod(round(mjd * 24.0), 24.0));
+  }
+
+  static void ModifiedJulianDateToYMD(double mjd, int& year, int& month, int& day) {
+    const double jd = mjd + 2400000.5;
+    const int z = jd + 0.5;
+    const int w = (z - 1867216.25) / 36524.25;
+    const int x = w / 4;
+    const int a = z + 1 + w - x;
+    const int b = a + 1524;
+    const int c = (b - 122.1) / 365.25;
+    const int d = 365.25 * c;
+    int e = (b - d) / 30.6001;
+    const int f = 30.6001 * e;
+    day = b - d - f;
+    while (e - 1 > 12) e -= 12;
+    month = e - 1;
+    year = c - 4715 - ((e - 1) > 2 ? 1 : 0);
   }
 
   void AddExtraDimension(enum DimensionType type, size_t size) {
@@ -350,22 +347,6 @@ class FitsWriter : public FitsBase {
   std::map<std::string, double> _extraNumKeywords;
   double _timeDirectionStart, _timeDirectionInc;
 
-  void julianDateToYMD(double jd, int& year, int& month, int& day) const {
-    int z = jd + 0.5;
-    int w = (z - 1867216.25) / 36524.25;
-    int x = w / 4;
-    int a = z + 1 + w - x;
-    int b = a + 1524;
-    int c = (b - 122.1) / 365.25;
-    int d = 365.25 * c;
-    int e = (b - d) / 30.6001;
-    int f = 30.6001 * e;
-    day = b - d - f;
-    while (e - 1 > 12) e -= 12;
-    month = e - 1;
-    year = c - 4715 - ((e - 1) > 2 ? 1 : 0);
-  }
-
   void writeHeaders(fitsfile*& fptr, const std::string& filename) const {
     if (_extraDimensions.empty()) {
       std::vector<Dimension> dimensions(2);
@@ -390,8 +371,7 @@ class FitsWriter : public FitsBase {
     std::vector<long> naxes(2 + extraDimensions.size());
     naxes[0] = _width;
     naxes[1] = _height;
-    for (size_t i = 0; i != extraDimensions.size(); ++i)
-      naxes[i + 2] = extraDimensions[i].size;
+    for (size_t i = 0; i != extraDimensions.size(); ++i) naxes[i + 2] = extraDimensions[i].size;
     fits_create_img(fptr, bitPixInt, naxes.size(), naxes.data(), &status);
     checkStatus(status, filename);
     double zero = 0, one = 1, equinox = 2000.0;
@@ -403,28 +383,25 @@ class FitsWriter : public FitsBase {
     switch (_unit) {
       default:
       case JanskyPerBeam:
-        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY/BEAM",
-                       "Units are in Jansky per beam", &status);
+        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY/BEAM", "Units are in Jansky per beam",
+                       &status);
         checkStatus(status, filename);
         break;
       case JanskyPerPixel:
-        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY/PIXEL",
-                       "Units are in Jansky per pixel", &status);
+        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY/PIXEL", "Units are in Jansky per pixel",
+                       &status);
         checkStatus(status, filename);
         break;
       case Jansky:
-        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY",
-                       "Units are in Jansky", &status);
+        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"JY", "Units are in Jansky", &status);
         checkStatus(status, filename);
         break;
       case Kelvin:
-        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"K",
-                       "Units are in Kelvin", &status);
+        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"K", "Units are in Kelvin", &status);
         checkStatus(status, filename);
         break;
       case MilliKelvin:
-        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"mK",
-                       "Units are in milli Kelvin", &status);
+        fits_write_key(fptr, TSTRING, "BUNIT", (void*)"mK", "Units are in milli Kelvin", &status);
         checkStatus(status, filename);
         break;
     }
@@ -447,37 +424,31 @@ class FitsWriter : public FitsBase {
     // observation is centered on the NCP. Without it, some tools interpret the
     // image up-side-down.
     double lonpole = 180.0;
-    fits_write_key(fptr, TDOUBLE, "LONPOLE", reinterpret_cast<void*>(&lonpole),
-                   "", &status);
+    fits_write_key(fptr, TDOUBLE, "LONPOLE", reinterpret_cast<void*>(&lonpole), "", &status);
     checkStatus(status, filename);
     fits_write_key(fptr, TSTRING, "BTYPE", (void*)"Intensity", "", &status);
     checkStatus(status, filename);
     if (!_telescopeName.empty()) {
-      fits_write_key(fptr, TSTRING, "TELESCOP", (void*)_telescopeName.c_str(),
-                     "", &status);
+      fits_write_key(fptr, TSTRING, "TELESCOP", (void*)_telescopeName.c_str(), "", &status);
       checkStatus(status, filename);
     }
     if (!_observer.empty()) {
-      fits_write_key(fptr, TSTRING, "OBSERVER", (void*)_observer.c_str(), "",
-                     &status);
+      fits_write_key(fptr, TSTRING, "OBSERVER", (void*)_observer.c_str(), "", &status);
       checkStatus(status, filename);
     }
     if (!_objectName.empty()) {
-      fits_write_key(fptr, TSTRING, "OBJECT", (void*)_objectName.c_str(), "",
-                     &status);
+      fits_write_key(fptr, TSTRING, "OBJECT", (void*)_objectName.c_str(), "", &status);
       checkStatus(status, filename);
     }
-    fits_write_key(fptr, TSTRING, "ORIGIN", (void*)_origin.c_str(),
-                   _originComment.c_str(), &status);
+    fits_write_key(fptr, TSTRING, "ORIGIN", (void*)_origin.c_str(), _originComment.c_str(),
+                   &status);
     checkStatus(status, filename);
     double phaseCentreRADeg = (_phaseCentreRA / M_PI) * 180.0,
            phaseCentreDecDeg = (_phaseCentreDec / M_PI) * 180.0;
-    double centrePixelX = _pixelSizeX != 0.0
-                              ? ((_width / 2.0) + 1.0 + _l_shift / _pixelSizeX)
-                              : (_width / 2.0) + 1.0,
-           centrePixelY = _pixelSizeY != 0.0
-                              ? ((_height / 2.0) + 1.0 - _m_shift / _pixelSizeY)
-                              : (_height / 2.0) + 1.0;
+    double centrePixelX = _pixelSizeX != 0.0 ? ((_width / 2.0) + 1.0 + _l_shift / _pixelSizeX)
+                                             : (_width / 2.0) + 1.0,
+           centrePixelY = _pixelSizeY != 0.0 ? ((_height / 2.0) + 1.0 - _m_shift / _pixelSizeY)
+                                             : (_height / 2.0) + 1.0;
     if (_isUV) {
       double deltX, deltY;
       if (_pixelSizeX == 0.0 || _pixelSizeY == 0.0) {
@@ -487,11 +458,9 @@ class FitsWriter : public FitsBase {
         deltX = 1.0 / (_width * _pixelSizeX);
         deltY = 1.0 / (_height * _pixelSizeY);
       }
-      fits_write_key(fptr, TSTRING, "CTYPE1", (void*)"U---WAV",
-                     "U axis of UV plane", &status);
+      fits_write_key(fptr, TSTRING, "CTYPE1", (void*)"U---WAV", "U axis of UV plane", &status);
       checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRPIX1", (void*)&centrePixelX, "",
-                     &status);
+      fits_write_key(fptr, TDOUBLE, "CRPIX1", (void*)&centrePixelX, "", &status);
       checkStatus(status, filename);
       fits_write_key(fptr, TDOUBLE, "CRVAL1", (void*)&zero, "", &status);
       checkStatus(status, filename);
@@ -500,11 +469,9 @@ class FitsWriter : public FitsBase {
       fits_write_key(fptr, TSTRING, "CUNIT1", (void*)"lambda", "", &status);
       checkStatus(status, filename);
 
-      fits_write_key(fptr, TSTRING, "CTYPE2", (void*)"V---WAV",
-                     "V axis of UV plane", &status);
+      fits_write_key(fptr, TSTRING, "CTYPE2", (void*)"V---WAV", "V axis of UV plane", &status);
       checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRPIX2", (void*)&centrePixelY, "",
-                     &status);
+      fits_write_key(fptr, TDOUBLE, "CRPIX2", (void*)&centrePixelY, "", &status);
       checkStatus(status, filename);
       fits_write_key(fptr, TDOUBLE, "CRVAL2", (void*)&zero, "", &status);
       checkStatus(status, filename);
@@ -513,30 +480,25 @@ class FitsWriter : public FitsBase {
       fits_write_key(fptr, TSTRING, "CUNIT2", (void*)"lambda", "", &status);
       checkStatus(status, filename);
     } else {
-      double stepXDeg = (-_pixelSizeX / M_PI) * 180.0,
-             stepYDeg = (_pixelSizeY / M_PI) * 180.0;
-      fits_write_key(fptr, TSTRING, "CTYPE1", (void*)"RA---SIN",
-                     "Right ascension angle cosine", &status);
-      checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRPIX1", (void*)&centrePixelX, "",
+      double stepXDeg = (-_pixelSizeX / M_PI) * 180.0, stepYDeg = (_pixelSizeY / M_PI) * 180.0;
+      fits_write_key(fptr, TSTRING, "CTYPE1", (void*)"RA---SIN", "Right ascension angle cosine",
                      &status);
       checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRVAL1", (void*)&phaseCentreRADeg, "",
-                     &status);
+      fits_write_key(fptr, TDOUBLE, "CRPIX1", (void*)&centrePixelX, "", &status);
+      checkStatus(status, filename);
+      fits_write_key(fptr, TDOUBLE, "CRVAL1", (void*)&phaseCentreRADeg, "", &status);
       checkStatus(status, filename);
       fits_write_key(fptr, TDOUBLE, "CDELT1", (void*)&stepXDeg, "", &status);
       checkStatus(status, filename);
       fits_write_key(fptr, TSTRING, "CUNIT1", (void*)"deg", "", &status);
       checkStatus(status, filename);
 
-      fits_write_key(fptr, TSTRING, "CTYPE2", (void*)"DEC--SIN",
-                     "Declination angle cosine", &status);
-      checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRPIX2", (void*)&centrePixelY, "",
+      fits_write_key(fptr, TSTRING, "CTYPE2", (void*)"DEC--SIN", "Declination angle cosine",
                      &status);
       checkStatus(status, filename);
-      fits_write_key(fptr, TDOUBLE, "CRVAL2", (void*)&phaseCentreDecDeg, "",
-                     &status);
+      fits_write_key(fptr, TDOUBLE, "CRPIX2", (void*)&centrePixelY, "", &status);
+      checkStatus(status, filename);
+      fits_write_key(fptr, TDOUBLE, "CRVAL2", (void*)&phaseCentreDecDeg, "", &status);
       checkStatus(status, filename);
       fits_write_key(fptr, TDOUBLE, "CDELT2", (void*)&stepYDeg, "", &status);
       checkStatus(status, filename);
@@ -554,16 +516,13 @@ class FitsWriter : public FitsBase {
       cunitDim[5] = (i + '3');
       switch (extraDimensions[i].type) {
         case FrequencyDimension:
-          fits_write_key(fptr, TSTRING, ctypeDim, (void*)"FREQ",
-                         "Central frequency", &status);
+          fits_write_key(fptr, TSTRING, ctypeDim, (void*)"FREQ", "Central frequency", &status);
           checkStatus(status, filename);
           fits_write_key(fptr, TDOUBLE, crpixDim, (void*)&one, "", &status);
           checkStatus(status, filename);
-          fits_write_key(fptr, TDOUBLE, crvalDim, (void*)&_frequency, "",
-                         &status);
+          fits_write_key(fptr, TDOUBLE, crvalDim, (void*)&_frequency, "", &status);
           checkStatus(status, filename);
-          fits_write_key(fptr, TDOUBLE, cdeltDim, (void*)&_bandwidth, "",
-                         &status);
+          fits_write_key(fptr, TDOUBLE, cdeltDim, (void*)&_bandwidth, "", &status);
           checkStatus(status, filename);
           fits_write_key(fptr, TSTRING, cunitDim, (void*)"Hz", "", &status);
           checkStatus(status, filename);
@@ -610,8 +569,7 @@ class FitsWriter : public FitsBase {
             case aocommon::Polarization::FullStokes:
             case aocommon::Polarization::Instrumental:
             case aocommon::Polarization::DiagonalInstrumental:
-              throw std::runtime_error(
-                  "Incorrect polarization given to fits writer");
+              throw std::runtime_error("Incorrect polarization given to fits writer");
           }
           fits_write_key(fptr, TSTRING, ctypeDim, (void*)"STOKES", "", &status);
           checkStatus(status, filename);
@@ -625,8 +583,7 @@ class FitsWriter : public FitsBase {
           checkStatus(status, filename);
         } break;
         case AntennaDimension:
-          fits_write_key(fptr, TSTRING, ctypeDim, (void*)"ANTENNA", "",
-                         &status);
+          fits_write_key(fptr, TSTRING, ctypeDim, (void*)"ANTENNA", "", &status);
           checkStatus(status, filename);
           fits_write_key(fptr, TDOUBLE, crpixDim, (void*)&one, "", &status);
           checkStatus(status, filename);
@@ -638,11 +595,9 @@ class FitsWriter : public FitsBase {
           checkStatus(status, filename);
           fits_write_key(fptr, TDOUBLE, crpixDim, (void*)&one, "", &status);
           checkStatus(status, filename);
-          fits_write_key(fptr, TDOUBLE, crvalDim, (void*)&_timeDirectionStart,
-                         "", &status);
+          fits_write_key(fptr, TDOUBLE, crvalDim, (void*)&_timeDirectionStart, "", &status);
           checkStatus(status, filename);
-          fits_write_key(fptr, TDOUBLE, cdeltDim, (void*)&_timeDirectionInc, "",
-                         &status);
+          fits_write_key(fptr, TDOUBLE, cdeltDim, (void*)&_timeDirectionInc, "", &status);
           checkStatus(status, filename);
           break;
         case MatrixDimension:
@@ -661,25 +616,23 @@ class FitsWriter : public FitsBase {
     checkStatus(status, filename);
 
     int year, month, day, hour, min, sec, deciSec;
-    julianDateToYMD(_dateObs + 2400000.5, year, month, day);
+    ModifiedJulianDateToYMD(_dateObs, year, month, day);
     MJDToHMS(_dateObs, hour, min, sec, deciSec);
     char dateStr[40];
-    std::sprintf(dateStr, "%d-%02d-%02dT%02d:%02d:%02d.%01d", year, month, day,
-                 hour, min, sec, deciSec);
+    std::sprintf(dateStr, "%d-%02d-%02dT%02d:%02d:%02d.%01d", year, month, day, hour, min, sec,
+                 deciSec);
     fits_write_key(fptr, TSTRING, "DATE-OBS", (void*)dateStr, "", &status);
     checkStatus(status, filename);
 
     // Extra keywords
-    for (std::map<std::string, std::string>::const_iterator i =
-             _extraStringKeywords.begin();
+    for (std::map<std::string, std::string>::const_iterator i = _extraStringKeywords.begin();
          i != _extraStringKeywords.end(); ++i) {
       const char* name = i->first.c_str();
       char* valueStr = const_cast<char*>(i->second.c_str());
       fits_write_key(fptr, TSTRING, name, valueStr, "", &status);
       checkStatus(status, filename);
     }
-    for (std::map<std::string, double>::const_iterator i =
-             _extraNumKeywords.begin();
+    for (std::map<std::string, double>::const_iterator i = _extraNumKeywords.begin();
          i != _extraNumKeywords.end(); ++i) {
       const char* name = i->first.c_str();
       double value = setNotFiniteToZero(i->second);
@@ -689,39 +642,37 @@ class FitsWriter : public FitsBase {
 
     // History
     std::ostringstream histStr;
-    for (std::vector<std::string>::const_iterator i = _history.begin();
-         i != _history.end(); ++i) {
+    for (std::vector<std::string>::const_iterator i = _history.begin(); i != _history.end(); ++i) {
       fits_write_history(fptr, i->c_str(), &status);
       checkStatus(status, filename);
     }
   }
-  void writeImage(fitsfile* fptr, const std::string& filename,
-                  const double* image, long* currentPixel) const {
+  void writeImage(fitsfile* fptr, const std::string& filename, const double* image,
+                  long* currentPixel) const {
     double nullValue = std::numeric_limits<double>::max();
     int status = 0;
-    fits_write_pixnull(fptr, TDOUBLE, currentPixel, _width * _height,
-                       const_cast<double*>(image), &nullValue, &status);
+    fits_write_pixnull(fptr, TDOUBLE, currentPixel, _width * _height, const_cast<double*>(image),
+                       &nullValue, &status);
     checkStatus(status, filename);
   }
-  void writeImage(fitsfile* fptr, const std::string& filename,
-                  const float* image, long* currentPixel) const {
+  void writeImage(fitsfile* fptr, const std::string& filename, const float* image,
+                  long* currentPixel) const {
     float nullValue = std::numeric_limits<float>::max();
     int status = 0;
-    fits_write_pixnull(fptr, TFLOAT, currentPixel, _width * _height,
-                       const_cast<float*>(image), &nullValue, &status);
+    fits_write_pixnull(fptr, TFLOAT, currentPixel, _width * _height, const_cast<float*>(image),
+                       &nullValue, &status);
     checkStatus(status, filename);
   }
 
   template <typename NumType>
-  void writeImage(fitsfile* fptr, const std::string& filename,
-                  const NumType* image, long* currentPixel) const {
+  void writeImage(fitsfile* fptr, const std::string& filename, const NumType* image,
+                  long* currentPixel) const {
     double nullValue = std::numeric_limits<double>::max();
     int status = 0;
     size_t totalSize = _width * _height;
     std::vector<double> copy(totalSize);
     for (size_t i = 0; i != totalSize; ++i) copy[i] = image[i];
-    fits_write_pixnull(fptr, TDOUBLE, currentPixel, totalSize, &copy[0],
-                       &nullValue, &status);
+    fits_write_pixnull(fptr, TDOUBLE, currentPixel, totalSize, &copy[0], &nullValue, &status);
     checkStatus(status, filename);
   }
 

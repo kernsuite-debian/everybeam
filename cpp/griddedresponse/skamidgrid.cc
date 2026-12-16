@@ -11,18 +11,13 @@ using everybeam::skamidbeam::SkaMidResponse;
 namespace everybeam {
 namespace griddedresponse {
 
-SkaMidGrid::SkaMidGrid(const telescope::Telescope* telescope_ptr,
-                       const aocommon::CoordinateSystem coordinate_system,
-                       ElementResponseModel element_response_model)
-    : DishGrid(telescope_ptr, coordinate_system),
-      element_response_model_(element_response_model) {
-  const telescope::SkaMid& ska_mid =
-      static_cast<const telescope::SkaMid&>(*telescope_);
-
-  switch (element_response_model_) {
+SkaMidGrid::SkaMidGrid(const telescope::SkaMid& ska_mid,
+                       const aocommon::CoordinateSystem coordinate_system)
+    : DishGrid(&ska_mid, coordinate_system) {
+  switch (ska_mid.GetOptions().element_response_model) {
     case ElementResponseModel::kSkaMidAnalytical:
-      ska_mid_response_.reset(new SkaMidAnalyticalResponse(
-          ska_mid.GetDiameter(), ska_mid.GetBlockage()));
+      ska_mid_response_ = std::make_unique<SkaMidAnalyticalResponse>(
+          ska_mid.GetDiameter(), ska_mid.GetBlockage());
       break;
     default:
       throw std::runtime_error(

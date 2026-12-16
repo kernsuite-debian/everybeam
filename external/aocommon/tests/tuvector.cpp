@@ -1,8 +1,8 @@
-#include <iostream>
-
 #include <aocommon/uvector.h>
 
+#include <complex>
 #include <fstream>
+#include <iostream>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -11,14 +11,14 @@ BOOST_AUTO_TEST_SUITE(UVector)
 
 template <typename Tp>
 typename aocommon::UVector<Tp>::iterator insert_uninitialized(
-    aocommon::UVector<Tp>& vec,
-    typename aocommon::UVector<Tp>::const_iterator i, size_t count) {
+    aocommon::UVector<Tp>& vec, typename aocommon::UVector<Tp>::const_iterator i, size_t count) {
   return vec.insert_uninitialized(i, count);
 }
 
 template <typename Tp>
-typename std::vector<Tp>::iterator insert_uninitialized(
-    std::vector<Tp>& vec, typename std::vector<Tp>::iterator i, size_t count) {
+typename std::vector<Tp>::iterator insert_uninitialized(std::vector<Tp>& vec,
+                                                        typename std::vector<Tp>::iterator i,
+                                                        size_t count) {
   size_t index = i - vec.begin();
   vec.insert(i, count, Tp());
   return vec.begin() + index;
@@ -144,13 +144,13 @@ void test() {
   BOOST_CHECK(vec.at(0) == 3);
   BOOST_CHECK(vec.at(1) == 7);
   try {
-    vec.at(2);
+    [[maybe_unused]] int value = vec.at(2);
     BOOST_CHECK(false);
   } catch (...) {
     BOOST_CHECK(true);
   }
   try {
-    vec.at(-1);
+    [[maybe_unused]] int value = vec.at(-1);
     BOOST_CHECK(false);
   } catch (...) {
     BOOST_CHECK(true);
@@ -198,8 +198,7 @@ void test() {
   BOOST_CHECK(vec[1004] == 37);
 
   vec = Vec();
-  BOOST_CHECK(vec.capacity() ==
-              0);  // to make sure inserts are going to increment size
+  BOOST_CHECK(vec.capacity() == 0);  // to make sure inserts are going to increment size
   for (size_t i = 0; i != 100; ++i) {
     vec.insert(vec.begin(), 1);
     vec.insert(vec.begin() + (vec.size() - 1) / 3 + 1, 2);
@@ -220,8 +219,7 @@ void test() {
   vec = Vec();
   for (size_t i = 0; i != 100; ++i) {
     vec.insert(vec.begin(), temp.begin(), temp.end());
-    vec.insert(vec.begin() + (vec.size() - 5) / 3 + 5, temp.rbegin(),
-               temp.rend());
+    vec.insert(vec.begin() + (vec.size() - 5) / 3 + 5, temp.rbegin(), temp.rend());
     vec.insert(vec.end(), temp.begin(), temp.end());
   }
   BOOST_CHECK(vec.size() == 100 * 15);
@@ -229,8 +227,7 @@ void test() {
     for (int j = 0; j != 5; ++j) {
       allCorrect[0] = allCorrect[0] && vec[i * 5 + j] == j + 1;
       allCorrect[1] = allCorrect[1] && vec[i * 5 + vec.size() / 3 + j] == 5 - j;
-      allCorrect[2] =
-          allCorrect[2] && vec[i * 5 + vec.size() * 2 / 3 + j] == j + 1;
+      allCorrect[2] = allCorrect[2] && vec[i * 5 + vec.size() * 2 / 3 + j] == j + 1;
     }
   }
   BOOST_CHECK(allCorrect[0]);
@@ -253,16 +250,13 @@ void test() {
   // insert_uninitialized
   vec = Vec(1000);
   vec.push_back(16);
-  BOOST_CHECK_EQUAL(
-      insert_uninitialized(vec, vec.begin() + 1001, 1) - vec.begin(), 1001);
-  BOOST_CHECK_EQUAL(
-      insert_uninitialized(vec, vec.begin() + 1001, 1) - vec.begin(), 1001);
+  BOOST_CHECK_EQUAL(insert_uninitialized(vec, vec.begin() + 1001, 1) - vec.begin(), 1001);
+  BOOST_CHECK_EQUAL(insert_uninitialized(vec, vec.begin() + 1001, 1) - vec.begin(), 1001);
   BOOST_CHECK_EQUAL(vec.size(), 1003);
   BOOST_CHECK_EQUAL(vec[1000], 16);
 
   // insert_uninitialized with (likely) capacity change
-  typename Vec::iterator uinsert_iter =
-      insert_uninitialized(vec, vec.begin() + 1003, 5000);
+  typename Vec::iterator uinsert_iter = insert_uninitialized(vec, vec.begin() + 1003, 5000);
   BOOST_CHECK_EQUAL(uinsert_iter - vec.begin(), 1003);
 
   vec[1001] = 37;
@@ -405,9 +399,8 @@ class FailingAllocator {
   FailingAllocator() {}
   FailingAllocator(bool fail) { _failAllocation = fail; }
   void SetFailAllocation(bool fail) { _failAllocation = fail; }
-  bool operator==(const FailingAllocator<Tp>&) { return true; }
-  pointer allocate(size_type n,
-                   std::allocator<void>::const_pointer hint = nullptr) {
+  bool operator==(const FailingAllocator<Tp>&) const { return true; }
+  pointer allocate(size_type n, const void* hint = nullptr) {
     if (_failAllocation) throw std::bad_alloc();
     return static_cast<pointer>(malloc(n * sizeof(Tp)));
   }
@@ -494,9 +487,7 @@ template <typename Tp, typename Propagate_on_container_copy = std::true_type,
           typename Propagate_on_container_move = std::true_type>
 class IdAllocater {
  public:
-  typedef IdAllocater<Tp, Propagate_on_container_copy,
-                      Propagate_on_container_move>
-      Myself;
+  typedef IdAllocater<Tp, Propagate_on_container_copy, Propagate_on_container_move> Myself;
   typedef std::size_t size_type;
   typedef Tp value_type;
   typedef Tp* pointer;
@@ -506,16 +497,9 @@ class IdAllocater {
   IdAllocater(size_t id) : _id(id) {}
   bool operator==(const Myself& rhs) const { return rhs._id == _id; }
   bool operator!=(const Myself& rhs) const { return rhs._id != _id; }
-  Myself& operator=(const IdAllocater<Tp>& rhs) {
-    _id = rhs._id;
-    return *this;
-  }
-  Myself select_on_container_copy_construction() const {
-    return IdAllocater(_id + 10);
-  }
+  Myself select_on_container_copy_construction() const { return IdAllocater(_id + 10); }
   size_t Id() const { return _id; }
-  pointer allocate(size_type n,
-                   std::allocator<void>::const_pointer hint = nullptr) {
+  pointer allocate(size_type n, const void* hint = nullptr) {
     char* mem = static_cast<char*>(malloc(n * sizeof(Tp) + sizeof(_id)));
     *reinterpret_cast<size_t*>(mem) = _id;
     return reinterpret_cast<pointer>(mem + sizeof(_id));
@@ -527,10 +511,8 @@ class IdAllocater {
       BOOST_CHECK(true);
     } else {
       throw std::runtime_error(
-          "\nDeallocation error: Allocator id of allocation (" +
-          std::to_string(allocId) +
-          ") is different from allocator id of deallocation (" +
-          std::to_string(_id) + ")\n");
+          "\nDeallocation error: Allocator id of allocation (" + std::to_string(allocId) +
+          ") is different from allocator id of deallocation (" + std::to_string(_id) + ")\n");
     }
     free(mem);
   }
@@ -623,31 +605,26 @@ void testAllocatorPropagation() {
   BOOST_CHECK_EQUAL(vecA.get_allocator().Id(), 4);
   BOOST_CHECK_EQUAL(vecB.get_allocator().Id(), 5);
   BOOST_CHECK_EQUAL(vecC.get_allocator().Id(), 14);
-  BOOST_CHECK_EQUAL_COLLECTIONS(vecA.begin(), vecA.end(), vecC.begin(),
-                                vecC.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(vecA.begin(), vecA.end(), vecC.begin(), vecC.end());
   vecC = vecB;
   BOOST_CHECK_EQUAL(vecA.get_allocator().Id(), 4);
   BOOST_CHECK_EQUAL(vecB.get_allocator().Id(), 5);
   BOOST_CHECK_EQUAL(vecC.get_allocator().Id(), 14);
-  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(),
-                                vecC.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(), vecC.end());
   Vec bigvec(1000, 1, IdAllocater<int, std::false_type, std::false_type>(7));
   vecA = bigvec;
   BOOST_CHECK_EQUAL(vecA.get_allocator().Id(), 4);
-  BOOST_CHECK_EQUAL_COLLECTIONS(vecA.begin(), vecA.end(), bigvec.begin(),
-                                bigvec.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(vecA.begin(), vecA.end(), bigvec.begin(), bigvec.end());
 
   vecA = Vec(3, 0, IdAllocater<int, std::false_type, std::false_type>(4));
   vecC = vecA;
   vecB = std::move(vecA);
   BOOST_CHECK_EQUAL(vecB.get_allocator().Id(), 5);
-  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(),
-                                vecC.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(), vecC.end());
   vecC = bigvec;
   vecB = std::move(bigvec);
   BOOST_CHECK_EQUAL(vecB.get_allocator().Id(), 5);
-  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(),
-                                vecC.end());
+  BOOST_CHECK_EQUAL_COLLECTIONS(vecB.begin(), vecB.end(), vecC.begin(), vecC.end());
 }
 
 BOOST_AUTO_TEST_CASE(std_vector_int) { test<std::vector<int>>(); }
@@ -656,17 +633,24 @@ BOOST_AUTO_TEST_CASE(uvector_long_int) { test<aocommon::UVector<long int>>(); }
 BOOST_AUTO_TEST_CASE(std_vector_allocator) {
   testBadAllocs<std::vector<int, FailingAllocator<int>>>();
   testAllocater<std::vector<int, IdAllocater<int>>>();
-  testAllocatorPropagation<
-      std::vector<int, IdAllocater<int, std::false_type, std::false_type>>>();
+  testAllocatorPropagation<std::vector<int, IdAllocater<int, std::false_type, std::false_type>>>();
 }
 BOOST_AUTO_TEST_CASE(uvector_allocator) {
   testBadAllocs<aocommon::UVector<int, FailingAllocator<int>>>();
   testAllocater<aocommon::UVector<int, IdAllocater<int>>>();
-  testAllocatorPropagation<aocommon::UVector<
-      int, IdAllocater<int, std::false_type, std::false_type>>>();
+  testAllocatorPropagation<
+      aocommon::UVector<int, IdAllocater<int, std::false_type, std::false_type>>>();
 }
-BOOST_AUTO_TEST_CASE(uvector_extensions) {
-  testExtensions<aocommon::UVector<int>>();
+BOOST_AUTO_TEST_CASE(uvector_extensions) { testExtensions<aocommon::UVector<int>>(); }
+
+// Test that resizing an UVector with a value compiles and works. See issue #4.
+BOOST_AUTO_TEST_CASE(resize_complex) {
+  const std::complex<float> kValue(1.0, 2.0);
+  aocommon::UVector<std::complex<float>> vector;
+  vector.resize(42, kValue);
+  for (const std::complex<float>& v : vector) {
+    BOOST_CHECK_EQUAL(v, kValue);
+  }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

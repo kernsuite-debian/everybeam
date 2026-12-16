@@ -36,15 +36,16 @@ void DishGrid::Response([[maybe_unused]] BeamMode beam_mode,
       max_radius_arc_min);
   const aocommon::UVector<double> coefs_vec =
       dish_telescope.GetDishCoefficients()->GetCoefficients(frequency);
-  vp.EvaluatePolynomial(coefs_vec, reference_frequency, false);
+  vp.EvaluatePolynomial(coefs_vec, reference_frequency,
+                        dish_telescope.GetDishCoefficients()->AreInverted());
   vp.Render(buffer, width_, height_, dl_, dm_, ra_, dec_, pdir_ra, pdir_dec,
             l_shift_, m_shift_, frequency);
 }
 
-void DishGrid::IntegratedResponse(
+void DishGrid::IntegratedCorrection(
     BeamMode /* beam_mode */, float* buffer, double, double frequency,
     size_t field_id, size_t undersampling_factor,
-    const std::vector<double>& /*baseline_weights*/) {
+    const std::vector<double>& /*baseline_weights*/, bool square_mueller) {
   // Copy coordinate members
   const size_t width_original = width_;
   const size_t height_original = height_;
@@ -60,6 +61,11 @@ void DishGrid::IntegratedResponse(
   const size_t npixels = width_ * height_;
   std::vector<HMC4x4> matrices(npixels, HMC4x4::Zero());
   MakeIntegratedDishSnapshot(matrices, frequency, field_id);
+  if (square_mueller) {
+    for (HMC4x4& m : matrices) {
+      m = m.Square();
+    }
+  }
 
   DoFFTResampling(buffer, width_, height_, width_original, height_original,
                   matrices);

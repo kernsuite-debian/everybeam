@@ -12,15 +12,7 @@ namespace aocommon {
  */
 class WindowFunction {
  public:
-  enum Type {
-    Rectangular,
-    BlackmanNutall,
-    BlackmanHarris,
-    Hann,
-    RaisedHann,
-    Tukey,
-    Gaussian
-  };
+  enum Type { Rectangular, BlackmanNutall, BlackmanHarris, Hann, RaisedHann, Tukey, Gaussian };
 
   static Type GetType(const std::string& typeStr) {
     if (typeStr == "hann") return Hann;
@@ -63,8 +55,7 @@ class WindowFunction {
   }
 
   static double EvaluateBlackmanNutall(size_t n, size_t i) {
-    const static double a0 = 0.3635819, a1 = 0.4891775, a2 = 0.1365995,
-                        a3 = 0.0106411;
+    const static double a0 = 0.3635819, a1 = 0.4891775, a2 = 0.1365995, a3 = 0.0106411;
     const double id = double(i) * 2.0 * M_PI, nd = int(n);
     return a0 - a1 * std::cos((id) / nd) + a2 * std::cos((2.0 * id) / nd) -
            a3 * std::cos((3.0 * id) / nd);

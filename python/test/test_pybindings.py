@@ -1,15 +1,16 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from everybeam import load_telescope, LOFAR, GridSettings, ElementResponseModel
-import pytest
 import os
+
 import numpy as np
+import pytest
+
+from everybeam import LOFAR, ElementResponseModel, GridSettings, load_telescope
 
 DATADIR = os.environ["DATA_DIR"]
 
 
-@pytest.fixture
 def lba_setup():
     gs = GridSettings()
     gs.width = gs.height = 4
@@ -54,7 +55,6 @@ def lba_setup():
     }
 
 
-@pytest.fixture
 def hba_setup():
     gs = GridSettings()
     gs.width = gs.height = 4
@@ -194,6 +194,68 @@ def check_array_factor_all_stations_all_frequencies(
             )
 
 
+def check_station_response_multiple_times_stations_frequencies(
+    telescope, time, direction, station0, tile0
+):
+    """Multi-time/station/frequency overload returns [n_times, n_stations, n_freqs, 2, 2]
+    and is consistent with single station calls."""
+    n_stations_total = telescope.nr_stations
+    station_indexes = np.array(
+        [0, min(1, n_stations_total - 1), min(2, n_stations_total - 1)],
+        dtype=np.uint64,
+    )
+    freqs = np.array(
+        [
+            telescope.channel_frequency(i)
+            for i in range(min(3, telescope.nr_channels))
+        ]
+    )
+    times = np.array([time, time])
+    multi = telescope.station_response(
+        times, station_indexes, freqs, direction, station0, tile0
+    )
+    assert multi.shape == (len(times), len(station_indexes), len(freqs), 2, 2)
+    for t in range(len(times)):
+        for s, sidx in enumerate(station_indexes):
+            for f, freq in enumerate(freqs):
+                single = telescope.station_response(
+                    time, int(sidx), freq, direction, station0, tile0
+                )
+                np.testing.assert_allclose(multi[t, s, f], single, rtol=1e-6)
+
+    # --- erroneous input ---
+    # out-of-range station index
+    bad_indices = np.array([n_stations_total], dtype=np.uint64)
+    with pytest.raises(ValueError):
+        telescope.station_response(
+            times, bad_indices, freqs, direction, station0, tile0
+        )
+
+    # empty station index array
+    with pytest.raises(ValueError):
+        telescope.station_response(
+            times,
+            np.array([], dtype=np.uint64),
+            freqs,
+            direction,
+            station0,
+            tile0,
+        )
+
+    # empty frequency array
+    with pytest.raises(ValueError):
+        telescope.station_response(
+            times, station_indexes, np.array([]), direction, station0, tile0
+        )
+
+    # 2-d station index array (not 1-d)
+    bad_2d = np.array([[0, 1], [2, 3]], dtype=np.uint64)
+    with pytest.raises(ValueError):
+        telescope.station_response(
+            times, bad_2d, freqs, direction, station0, tile0
+        )
+
+
 def check_reference_solution(
     telescope,
     time,
@@ -252,9 +314,7 @@ def test_coordinate_system():
     assert gs.m_shift == lm_shift
 
 
-@pytest.mark.parametrize(
-    "ref", [pytest.lazy_fixture("lba_setup"), pytest.lazy_fixture("hba_setup")]
-)
+@pytest.mark.parametrize("ref", [lba_setup(), hba_setup()])
 @pytest.mark.parametrize("differential_beam", [True, False])
 def test_lofar(ref, differential_beam):
     ms_path = os.path.join(DATADIR, ref["filename"])
@@ -280,6 +340,9 @@ def test_lofar(ref, differential_beam):
     )
 
     check_consistency_station_response(telescope, time)
+    check_station_response_multiple_times_stations_frequencies(
+        telescope, time, direction, ref["station0"], ref["tile0"]
+    )
     check_array_factor_vector(
         telescope, time, direction, ref["station0"], ref["tile0"]
     )
@@ -352,9 +415,7 @@ def test_lofar(ref, differential_beam):
     assert np.abs(element_response_local[0, 0] - element_response[0, 0]) > 0.01
 
 
-@pytest.mark.parametrize(
-    "ref", [pytest.lazy_fixture("lba_setup"), pytest.lazy_fixture("hba_setup")]
-)
+@pytest.mark.parametrize("ref", [lba_setup(), hba_setup()])
 def test_lofar_gridded_response(ref):
     """
     Test the gridded response bindings for a LOFAR telescope
@@ -388,7 +449,7 @@ def test_lofar_gridded_response(ref):
             )
         if station_index == ref["grid_response"]["station_id"]:
             # Check an off-diagonal entry
-            (h_idx, w_idx) = ref["grid_response"]["pixel"]
+            h_idx, w_idx = ref["grid_response"]["pixel"]
             np.testing.assert_allclose(
                 grid_response[h_idx, w_idx, ...],
                 ref["grid_response"]["response"],
@@ -396,7 +457,7 @@ def test_lofar_gridded_response(ref):
             )
 
 
-@pytest.mark.parametrize("ref", [pytest.lazy_fixture("hba_setup")])
+@pytest.mark.parametrize("ref", [hba_setup()])
 def test_lofar_integrated_beam(ref):
     ms_path = os.path.join(DATADIR, ref["filename"])
     telescope = load_telescope(ms_path)
@@ -429,3 +490,12 @@ def test_lofar_integrated_beam(ref):
     # Check if a specific value is reproduced at pixel (2,2), see also
     # tlofar_hba::integrated_beam test
     assert abs(undersampled_response_1[2, 2, 0, 0] - 0.0309436) <= 1e-6
+
+
+@pytest.mark.parametrize("max_l", [0, 10])
+@pytest.mark.parametrize("ref", [lba_setup()])
+def test_load_feko_setting_maxl(ref, max_l):
+
+    ms_path = os.path.join(DATADIR, ref["filename"])
+    telescope = load_telescope(ms_path, max_l=max_l)
+    assert telescope.options.max_l == max_l

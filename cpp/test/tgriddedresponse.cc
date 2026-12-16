@@ -23,7 +23,6 @@
 #include <aocommon/matrix2x2.h>
 #include <aocommon/matrix2x2diag.h>
 
-using aocommon::CoordinateSystem;
 using everybeam::griddedresponse::GriddedResponse;
 using everybeam::telescope::Telescope;
 
@@ -42,7 +41,7 @@ BOOST_AUTO_TEST_CASE(undersampled) {
   constexpr size_t sampling_factor = 8;
   constexpr size_t width = 100;
   constexpr size_t height = 70;
-  CoordinateSystem coord_system;
+  aocommon::CoordinateSystem coord_system;
   coord_system.width = width;
   coord_system.height = height;
   coord_system.ra = 2.15374123;
@@ -59,24 +58,27 @@ BOOST_AUTO_TEST_CASE(undersampled) {
   const std::vector<double> baseline_weights(
       telescope->GetNrStations() * (telescope->GetNrStations() + 1) / 2, 1.0);
 
-  // Use the simple interface to calculate the reference values
-  grid_response->IntegratedResponse(everybeam::BeamMode::kFull,
-                                    reference_data.data(), times, frequency, 0,
-                                    sampling_factor, baseline_weights);
+  for (bool square_mueller : {false, true}) {
+    // Use the simple interface to calculate the reference values
+    grid_response->IntegratedCorrection(
+        everybeam::BeamMode::kFull, reference_data.data(), times, frequency, 0,
+        sampling_factor, baseline_weights, square_mueller);
 
-  // Now recalculate in separate steps
-  const std::vector<aocommon::HMC4x4> undersampled =
-      grid_response->UndersampledIntegratedResponse(
-          everybeam::BeamMode::kFull, times, frequency, 0, sampling_factor,
-          baseline_weights);
+    // Now recalculate in separate steps
+    const std::vector<aocommon::HMC4x4> undersampled =
+        grid_response->UndersampledIntegratedCorrection(
+            everybeam::BeamMode::kFull, times, frequency, 0, sampling_factor,
+            baseline_weights, square_mueller);
 
-  for (size_t element_index = 0; element_index != 16; ++element_index) {
-    std::vector<float> result(width * height);
-    GriddedResponse::UpsampleResponse(result.data(), element_index, width,
-                                      height, undersampled, sampling_factor);
-    for (size_t i = 0; i != result.size(); ++i) {
-      BOOST_CHECK_EQUAL(result[i],
-                        reference_data[i + element_index * width * height]);
+    for (size_t element_index = 0; element_index != 16; ++element_index) {
+      std::vector<float> result(width * height);
+      GriddedResponse::UpsampleCorrection(result.data(), element_index, width,
+                                          height, undersampled,
+                                          sampling_factor);
+      for (size_t i = 0; i != result.size(); ++i) {
+        BOOST_CHECK_EQUAL(result[i],
+                          reference_data[i + element_index * width * height]);
+      }
     }
   }
 }

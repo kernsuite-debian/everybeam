@@ -7,12 +7,14 @@
 #include <complex>
 #include <memory>
 #include <iostream>
+#include <span>
 
 #include <aocommon/matrix2x2.h>
 #include <aocommon/matrix2x2diag.h>
 
 #include "common/types.h"
 #include "elementresponse.h"
+#include "stationnode.h"
 
 namespace everybeam {
 
@@ -24,55 +26,13 @@ namespace everybeam {
 class Antenna {
  public:
   /**
-   *  \brief %Station coordinate system.
-   *
-   *  A right handed, cartesian, local coordinate system with coordinate axes
-   *  \p p, \p q, and \p r is associated with each antenna field.
-   *
-   *  The r-axis is orthogonal to the antenna field, and points towards the
-   *  local pseudo zenith.
-   *
-   *  The q-axis is the northern bisector of the \p X and \p Y dipoles, i.e.
-   *  it is the reference direction from which the orientation of the dual
-   *  dipole antennae is determined. The q-axis points towards the North at
-   *  the core. At remote sites it is defined as the intersection of the
-   *  antenna field plane and a plane parallel to the meridian plane at the
-   *  core. This ensures the reference directions at all sites are similar.
-   *
-   *  The p-axis is orthogonal to both other axes, and points towards the East
-   *  at the core.
-   *
-   *  The axes and origin of the anntena field coordinate system are expressed
-   *  as vectors in the geocentric, cartesian, ITRF coordinate system, in
-   *  meters.
-   *
-   *  \sa "LOFAR Reference Plane and Reference Direction", M.A. Brentjens,
-   *  LOFAR-ASTRON-MEM-248.
-   */
-  struct CoordinateSystem {
-    struct Axes {
-      vector3r_t p;
-      vector3r_t q;
-      vector3r_t r;
-    };
-    vector3r_t origin;
-    Axes axes;
-
-    constexpr static Axes identity_axes =
-        Axes{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-
-    constexpr static vector3r_t zero_origin = vector3r_t{0.0, 0.0, 0.0};
-  };
-
-  constexpr static CoordinateSystem IdentityCoordinateSystem{
-      CoordinateSystem::zero_origin, CoordinateSystem::identity_axes};
-
-  /**
    * @brief Struct containing antenna options
    *
    */
   struct Options {
-    real_t freq0;         //!< %Antenna reference frequency (Hz).
+    std::span<const double>
+        reference_freqs;  //!< %Antenna reference frequencies (Hz), one for each
+                          //!< channel.
     vector3r_t station0;  //!< Reference direction (ITRF, m)
     vector3r_t tile0;     //!< Tile beam former reference direction (ITRF, m).
     bool rotate;          //!< If paralactic rotation should be applied.
@@ -87,15 +47,14 @@ class Antenna {
   Antenna()
       :  // default coordinate system
          // no shift of origin, no rotation
-        Antenna({CoordinateSystem::zero_origin,  // origin
-                 CoordinateSystem::identity_axes}) {}
+        Antenna(kIdentityCoordinateSystem) {}
 
   /**
    * @brief Construct a new %Antenna object, given a coordinate system
    *
    * @param coordinate_system
    */
-  Antenna(const CoordinateSystem& coordinate_system)
+  Antenna(const StationCoordinateSystem& coordinate_system)
       :  // default phase reference system is the origin of the coordinate
          // system
         Antenna(coordinate_system, coordinate_system.origin) {}
@@ -108,37 +67,29 @@ class Antenna {
    *
    * @param coordinate_system Coordinate system
    * @param phase_reference_position Phase reference position (ITRF, m)
+   * @param is_x_enabled Enables or disables the X polarization.
+   * @param is_y_enabled Enables or disables the Y polarization.
    */
-  Antenna(const CoordinateSystem& coordinate_system,
-          const vector3r_t& phase_reference_position);
+  Antenna(const StationCoordinateSystem& coordinate_system,
+          const vector3r_t& phase_reference_position, bool is_x_enabled = true,
+          bool is_y_enabled = true);
 
   /**
    * @brief Construct a new Antenna object
    *
    * @param phase_reference_position Phase reference position (ITRF, m)
    */
-  Antenna(const vector3r_t& phase_reference_position);
-
-  /**
-   * @brief Makes a copy of this Antenna object
-   *
-   * The method is virtual, so that copies can be created from a pointer
-   * to the base (Antenna) class.
-   * The original remains unchanged, therefore the method is const.
-   * The method has no implementation in the Antenna class, because
-   * Antenna is abstract, so no copy can be instantiated.
-   *
-   * This method is used by the ExtractAntenna method of the BeamFormer
-   * class to create a copy of one of the Antennas it contains.
-   */
-  virtual std::shared_ptr<Antenna> Clone() const = 0;
+  Antenna(const vector3r_t& phase_reference_position)
+      : Antenna(StationCoordinateSystem(phase_reference_position,
+                                        StationCoordinateSystem::kIdentityAxes),
+                phase_reference_position) {}
 
   /**
    * @brief Transform internal coordinate systems and positions
    *
    * @param coordinate_system to apply in the transformation
    *
-   * This method is used by BeamFormer::ExtractAntenna to lift
+   * This method is used by Station::SetAntenna to lift
    * an antenna out of the beamformer.
    *
    * The transformation is needed because the coordinate system of
@@ -148,7 +99,7 @@ class Antenna {
    * the coordinate system of the beamformer needs to be
    * applied to the coordinate system of the antenna
    */
-  void Transform(const CoordinateSystem& coordinate_system);
+  void Transform(const StationCoordinateSystem& coordinate_system);
 
   /**
    * @brief Compute the %Antenna Response
@@ -158,21 +109,22 @@ class Antenna {
    * @param direction Direction of arrival (ITRF, m).
    * @param options
    */
-  virtual aocommon::MC2x2 Response(const ElementResponse& element_response,
-                                   real_t time, real_t freq,
-                                   const vector3r_t& direction,
-                                   const Options& options = {}) const {
+  virtual void Response(aocommon::MC2x2* result,
+                        const ElementResponse& element_response, double time,
+                        const std::span<const double>& freqs,
+                        const vector3r_t& direction,
+                        const Options& options = {}) const {
     // Transform direction and directions in options to local coordinatesystem
     vector3r_t local_direction = TransformToLocalDirection(direction);
     Options local_options;
-    local_options.freq0 = options.freq0;
+    local_options.reference_freqs = options.reference_freqs;
     local_options.station0 = TransformToLocalDirection(options.station0);
     local_options.tile0 = TransformToLocalDirection(options.tile0);
     local_options.rotate = options.rotate;
     local_options.east = TransformToLocalDirection(options.east);
     local_options.north = TransformToLocalDirection(options.north);
-    return LocalResponse(element_response, time, freq, local_direction,
-                         local_options);
+    LocalResponse(result, element_response, time, freqs, local_direction,
+                  local_options);
   }
 
   /**
@@ -183,37 +135,68 @@ class Antenna {
    * @param direction Direction of arrival (ITRF, m).
    * @param options
    */
-  virtual aocommon::MC2x2Diag ArrayFactor(real_t time, real_t freq,
-                                          const vector3r_t& direction,
-                                          const Options& options) const {
+  virtual void ArrayFactor(aocommon::MC2x2Diag* result, double time,
+                           const std::span<const double>& freqs,
+                           const vector3r_t& direction,
+                           const Options& options) const {
     // Transform direction and directions in options to local coordinatesystem
     const vector3r_t local_direction = TransformToLocalDirection(direction);
     Options local_options;
-    local_options.freq0 = options.freq0;
+    local_options.reference_freqs = options.reference_freqs;
     local_options.station0 = TransformToLocalDirection(options.station0);
     local_options.tile0 = TransformToLocalDirection(options.tile0);
-    return LocalArrayFactor(time, freq, local_direction, local_options);
+    LocalArrayFactor(result, time, freqs, local_direction, local_options);
   }
 
-  CoordinateSystem coordinate_system_;
-  vector3r_t phase_reference_position_;
-  bool enabled_[2];
+  const StationCoordinateSystem& GetCoordinateSystem() const {
+    return coordinate_system_;
+  }
+
+  const vector3r_t& GetPhaseReferencePosition() const {
+    return phase_reference_position_;
+  }
+
+  /**
+   * @param i Polarization index: 0 or 1.
+   * @return If the requested polarization is enabled.
+   */
+  bool IsEnabled(std::size_t i) const { return enabled_[i]; }
+
+  /**
+   * @return True if at least one of the polarizations is enabled.
+   */
+  bool IsEnabled() const { return enabled_[0] || enabled_[1]; }
+
+  /**
+   * @param is_x_enabled Enables or disables the X polarization.
+   * @param is_y_enabled Enables or disables the Y polarization.
+   */
+  void SetEnabled(bool is_x_enabled, bool is_y_enabled) {
+    enabled_[0] = is_x_enabled;
+    enabled_[1] = is_y_enabled;
+  }
 
  protected:
   vector3r_t TransformToLocalDirection(const vector3r_t& direction) const;
 
  private:
-  virtual aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                        real_t time, real_t freq,
-                                        const vector3r_t& direction,
-                                        const Options& options) const = 0;
+  virtual void LocalResponse(aocommon::MC2x2* result,
+                             const ElementResponse& element_response,
+                             double time, const std::span<const double>& freqs,
+                             const vector3r_t& direction,
+                             const Options& options) const = 0;
 
-  virtual aocommon::MC2x2Diag LocalArrayFactor(
-      [[maybe_unused]] real_t time, [[maybe_unused]] real_t freq,
-      [[maybe_unused]] const vector3r_t& direction,
-      [[maybe_unused]] const Options& options) const {
-    return aocommon::MC2x2Diag::Unity();
+  virtual void LocalArrayFactor(aocommon::MC2x2Diag* result,
+                                [[maybe_unused]] double time,
+                                const std::span<const double>& freqs,
+                                [[maybe_unused]] const vector3r_t& direction,
+                                [[maybe_unused]] const Options& options) const {
+    std::fill_n(result, freqs.size(), aocommon::MC2x2Diag::Unity());
   }
+
+  StationCoordinateSystem coordinate_system_;
+  vector3r_t phase_reference_position_;
+  std::array<bool, 2> enabled_;
 };
 
 }  // namespace everybeam

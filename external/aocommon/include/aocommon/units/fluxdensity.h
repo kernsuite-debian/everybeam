@@ -16,8 +16,7 @@ class FluxDensity {
    * return in Jansky.
    * @return The flux density (Jy)
    */
-  static double Parse(const std::string& s,
-                      const std::string& value_description,
+  static double Parse(const std::string& s, const std::string& value_description,
                       Unit default_unit = Unit::kJansky);
 
   static std::string ToNiceString(double value_jansky);
@@ -53,8 +52,7 @@ inline std::string FluxDensity::ToNiceString(double value_jansky) {
   }
 }
 
-inline double FluxDensity::Parse(const std::string& s,
-                                 const std::string& value_description,
+inline double FluxDensity::Parse(const std::string& s, const std::string& value_description,
                                  Unit default_unit) {
   size_t end = FindNumberEnd(s);
   if (end == 0) {
@@ -88,22 +86,17 @@ inline double FluxDensity::Parse(const std::string& s,
     }
   } else if (unit_string_lower == "jy" || unit_string_lower == "jansky")
     return val;
-  else if (unit_string == "mjy" || unit_string == "mJy" ||
-           unit_string_lower == "millijansky")
+  else if (unit_string == "mjy" || unit_string == "mJy" || unit_string_lower == "millijansky")
     return val * 1e-3;
-  else if (unit_string == "KJy" || unit_string == "kjy" ||
-           unit_string_lower == "kilojansky")
+  else if (unit_string == "KJy" || unit_string == "kjy" || unit_string_lower == "kilojansky")
     return val * 1e3;
-  else if (unit_string == "µJy" || unit_string == "µjy" ||
-           unit_string_lower == "microjansky")
+  else if (unit_string == "µJy" || unit_string == "µjy" || unit_string_lower == "microjansky")
     return val * 1e-6;
-  else if (unit_string == "njy" || unit_string == "nJy" ||
-           unit_string_lower == "nanojansky")
+  else if (unit_string == "njy" || unit_string == "nJy" || unit_string_lower == "nanojansky")
     return val * 1e-9;
 
-  throw std::runtime_error(
-      "Invalid unit specification in flux density given for " +
-      value_description);
+  throw std::runtime_error("Invalid unit specification in flux density given for " +
+                           value_description);
 }
 
 inline size_t FluxDensity::FindNumberEnd(const std::string& s) {

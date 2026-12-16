@@ -11,12 +11,10 @@
 namespace schaapcommon {
 namespace fitters {
 
-void PolynomialChannelFitter::Fit(std::vector<double>& terms,
-                                  std::size_t n_terms) {
+void PolynomialChannelFitter::Fit(std::vector<double>& terms, std::size_t n_terms) {
   const std::size_t n_points = data_points_.size();
 
-  gsl_multifit_linear_workspace* work =
-      gsl_multifit_linear_alloc(n_points, n_terms);
+  gsl_multifit_linear_workspace* work = gsl_multifit_linear_alloc(n_points, n_terms);
 
   gsl_matrix* x = gsl_matrix_alloc(n_points, n_terms);
   gsl_vector* y = gsl_vector_alloc(n_points);
@@ -35,8 +33,7 @@ void PolynomialChannelFitter::Fit(std::vector<double>& terms,
       nu_begin_term *= nu_begin;
       nu_end_term *= nu_end;
       // ( mu_i^t - nu_i^t ) / (t [ mu_i - nu_i ] ) with t=j+1
-      const double value =
-          (nu_end_term - nu_begin_term) / (double(j + 1) * (nu_end - nu_begin));
+      const double value = (nu_end_term - nu_begin_term) / (double(j + 1) * (nu_end - nu_begin));
       gsl_matrix_set(x, i, j, value);
     }
     gsl_vector_set(y, i, data_points_[i].second);
@@ -61,8 +58,7 @@ void PolynomialChannelFitter::Fit(std::vector<double>& terms,
   if (result != 0) throw std::runtime_error("Linear fit failed");
 }
 
-double PolynomialChannelFitter::Evaluate(double x,
-                                         const std::vector<double>& terms) {
+double PolynomialChannelFitter::Evaluate(double x, const std::vector<double>& terms) {
   assert(!terms.empty());
   double value = terms.front();
   double f = 1.0;

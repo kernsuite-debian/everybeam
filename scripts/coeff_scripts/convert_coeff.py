@@ -9,9 +9,9 @@
 #
 # $Id$
 
+import re
 import sys
 import time
-import re
 
 
 def flat_index(shape, index):

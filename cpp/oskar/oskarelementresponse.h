@@ -4,9 +4,12 @@
 #ifndef OSKAR_ELEMENTRESPONSE_H
 #define OSKAR_ELEMENTRESPONSE_H
 
-#include "../elementresponse.h"
-
 #include <memory>
+
+#include <aocommon/matrix2x2.h>
+
+#include "../common/types.h"
+#include "../elementresponse.h"
 
 namespace everybeam {
 
@@ -15,20 +18,39 @@ namespace everybeam {
 // outside the library.
 class Datafile;
 
-//! Implementation of the OSKAR dipole response model
-class [[gnu::visibility("default")]] OSKARElementResponseDipole
-    : public ElementResponse {
+/**
+ * Implementation of the OSKAR dipole response model. Uses the frequency to
+ * set the dipole length to half the wavelength (to align with OSKAR
+ * simulations) and calls sdp_element_beam_dipole from ska-sdp-func.
+ */
+class EVERYBEAM_VISIBLE OSKARElementResponseDipole : public ElementResponse {
  public:
-  ElementResponseModel GetModel() const final override {
+  ElementResponseModel GetModel() const override {
     return ElementResponseModel::kOSKARDipole;
   }
 
-  aocommon::MC2x2 Response(double freq, double theta, double phi)
-      const final override;
+  aocommon::MC2x2 Response(double freq, double theta,
+                           double phi) const override;
+};
+
+/**
+ * Implementation of the OSKAR dipole response model with cos taper.
+ * This model is a quick phenomenological model, that will likely be
+ * deprecated when 'official' beam models for SKA-LOW are implemented.
+ */
+class EVERYBEAM_VISIBLE OSKARElementResponseDipoleCos
+    : public OSKARElementResponseDipole {
+ public:
+  ElementResponseModel GetModel() const final override {
+    return ElementResponseModel::kOSKARDipoleCos;
+  }
+
+  aocommon::MC2x2 Response(double freq, double theta,
+                           double phi) const final override;
 };
 
 //! Implementation of the OSKAR spherical wave response model
-class [[gnu::visibility("default")]] OSKARElementResponseSphericalWave
+class EVERYBEAM_VISIBLE OSKARElementResponseSphericalWave
     : public ElementResponse {
  public:
   /** Constructor loading the default coefficients file */
@@ -44,8 +66,8 @@ class [[gnu::visibility("default")]] OSKARElementResponseSphericalWave
     return ElementResponseModel::kOSKARSphericalWave;
   }
 
-  aocommon::MC2x2 Response(double freq, double theta, double phi)
-      const final override;
+  aocommon::MC2x2 Response(double freq, double theta,
+                           double phi) const final override;
 
   aocommon::MC2x2 Response(int element_id, double freq, double theta,
                            double phi) const final override;

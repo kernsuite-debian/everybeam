@@ -4,6 +4,7 @@
 #include "voltagepattern.h"
 
 #include <aocommon/imagecoordinates.h>
+#include <aocommon/matrix2x2.h>
 
 #include <cmath>
 
@@ -137,20 +138,14 @@ void VoltagePattern::Render(std::complex<float>* aterm, size_t width,
                             double phase_centre_dec, double pointing_ra,
                             double pointing_dec, double phase_centre_dl,
                             double phase_centre_dm, double frequency_hz) const {
-  const double lm_max_sq = LmMaxSquared(frequency_hz, maximum_radius_arc_min_);
-
-  UVector<double> interpolated_values;
-  const double* vp = InterpolateValues(frequency_hz, interpolated_values);
-
-  const double factor =
-      (180.0 / M_PI) * 60.0 * frequency_hz * 1e-9;  // arcminutes * GHz
+  std::vector<double> radii;
+  radii.reserve(width * height);
   double l0, m0;
   ImageCoordinates::RaDecToLM(pointing_ra, pointing_dec, phase_centre_ra,
                               phase_centre_dec, l0, m0);
   l0 += phase_centre_dl;
   m0 += phase_centre_dm;
   for (size_t iy = 0; iy != height; ++iy) {
-    std::complex<float>* row = aterm + iy * width * 4;
     for (size_t ix = 0; ix != width; ++ix) {
       double l, m, ra, dec;
       ImageCoordinates::XYToLM(ix, iy, pixel_scale_x, pixel_scale_y, width,
@@ -163,35 +158,24 @@ void VoltagePattern::Render(std::complex<float>* aterm, size_t width,
       l -= l0;
       m -= m0;
       double r2 = l * l + m * m;
-      double out;
-      if (r2 > lm_max_sq) {
-        out = 1e-4;
-      } else {
-        double r = std::sqrt(r2) * factor;
-        int indx = int(r * inverse_increment_radius_);
-        out = vp[indx] * (1.0 - 1e-4) + 1e-4;
-      }
-
-      std::complex<float>* ptr = row + ix * 4;
-      ptr[0] = out;
-      ptr[1] = 0.0;
-      ptr[2] = 0.0;
-      ptr[3] = out;
+      radii.push_back(std::sqrt(r2));
     }
+  }
+
+  const std::vector<aocommon::MC2x2Diag> aterms =
+      InterpolateRadii(radii, frequency_hz);
+
+  for (size_t i = 0; i < aterms.size(); ++i) {
+    aterm[i * 4 + 0] = aterms[i].Get(0);
+    aterm[i * 4 + 1] = 0;
+    aterm[i * 4 + 2] = 0;
+    aterm[i * 4 + 3] = aterms[i].Get(1);
   }
 }
 
 void VoltagePattern::Render(std::complex<float>* aterm, double phase_centre_ra,
                             double phase_centre_dec, double pointing_ra,
                             double pointing_dec, double frequency_hz) const {
-  const double lm_max_sq = LmMaxSquared(frequency_hz, maximum_radius_arc_min_);
-
-  UVector<double> interpolated_values;
-  const double* vp = InterpolateValues(frequency_hz, interpolated_values);
-
-  const double factor =
-      (180.0 / M_PI) * 60.0 * frequency_hz * 1e-9;  // arcminutes * GHz
-
   // TODO: probably not all conversions needed?
   double l0, m0;
   ImageCoordinates::RaDecToLM(pointing_ra, pointing_dec, phase_centre_ra,
@@ -203,18 +187,50 @@ void VoltagePattern::Render(std::complex<float>* aterm, double phase_centre_ra,
   ImageCoordinates::RaDecToLM(ra, dec, pointing_ra, pointing_dec, l, m);
   l -= l0;
   m -= m0;
-  const double r2 = l * l + m * m;
-  double out;
-  if (r2 > lm_max_sq) {
-    out = 1e-4;
-  } else {
-    const double r = std::sqrt(r2) * factor;
-    const int indx = int(r * inverse_increment_radius_);
-    out = vp[indx] * (1.0 - 1e-4) + 1e-4;
-  }
 
-  aterm[0] = out;
-  aterm[1] = 0.0;
-  aterm[2] = 0.0;
-  aterm[3] = out;
+  const std::vector<double> radii = {std::sqrt(l * l + m * m)};
+  const std::vector<aocommon::MC2x2Diag> aterms =
+      InterpolateRadii(radii, frequency_hz);
+
+  aterm[0] = aterms.front().Get(0);
+  aterm[1] = 0;
+  aterm[2] = 0;
+  aterm[3] = aterms.front().Get(1);
+}
+
+std::vector<aocommon::MC2x2Diag> VoltagePattern::Render(
+    std::span<const double> angles_rad, double frequency_hz) const {
+  std::vector<double> radii;
+  radii.reserve(angles_rad.size());
+  for (double angle : angles_rad) {
+    radii.emplace_back(std::sin(angle));
+  }
+  return InterpolateRadii(radii, frequency_hz);
+}
+
+std::vector<aocommon::MC2x2Diag> VoltagePattern::InterpolateRadii(
+    const std::vector<double>& radii, double frequency_hz) const {
+  const double lm_max_sq = LmMaxSquared(frequency_hz, maximum_radius_arc_min_);
+
+  UVector<double> interpolated_values;
+  const double* vp = InterpolateValues(frequency_hz, interpolated_values);
+
+  const double factor =
+      (180.0 / M_PI) * 60.0 * frequency_hz * 1e-9;  // arcminutes * GHz
+
+  std::vector<aocommon::MC2x2Diag> aterms;
+  aterms.reserve(radii.size());
+  for (double radius : radii) {
+    double out;
+    const double r2 = radius * radius;
+    if (r2 > lm_max_sq || !std::isfinite(r2)) {
+      out = 1.0e-4;
+    } else {
+      const double rf = radius * factor;
+      const int index = int(rf * inverse_increment_radius_);
+      out = vp[index] * (1.0 - 1.0e-4) + 1.0e-4;
+    }
+    aterms.emplace_back(out, out);
+  }
+  return aterms;
 }

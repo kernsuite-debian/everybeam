@@ -60,7 +60,7 @@ ITRFDirection::ITRFDirection(const vector3r_t& direction)
   // create ITRF Direction from fixed stationposition
 }
 
-vector3r_t ITRFDirection::at(real_t time) const {
+vector3r_t ITRFDirection::at(double time) const {
   std::lock_guard<std::mutex> lock(mutex_);
 
   // Cannot use MeasFrame::resetEpoch(Double), because that assumes the

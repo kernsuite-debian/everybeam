@@ -6,6 +6,7 @@
 
 #include <complex>
 #include <memory>
+#include <span>
 
 #include "antenna.h"
 #include "elementresponse.h"
@@ -20,22 +21,14 @@ namespace everybeam {
  */
 class Element : public Antenna {
  public:
-  /**
-   * @brief Construct a new Element object
-   *
-   * @param coordinate_system (antenna) CoordinateSystem
-   * @param element_response ElementResponseModel
-   * @param id
-   */
-  Element(const CoordinateSystem& coordinate_system, int id)
-      : Antenna(coordinate_system), id_(id) {}
-
-  std::shared_ptr<Antenna> Clone() const override;
+  Element(const StationCoordinateSystem& coordinate_system, size_t id,
+          bool is_x_enabled = true, bool is_y_enabled = true)
+      : Antenna(coordinate_system, coordinate_system.origin, is_x_enabled,
+                is_y_enabled),
+        id_(id) {}
 
   /**
-   * @brief Get the Element ID object
-   *
-   * @return size_t
+   * @return The element id, as originally supplied to the constructor.
    */
   size_t GetElementID() const { return id_; }
 
@@ -50,21 +43,22 @@ class Element : public Antenna {
    * @param options
    * @return aocommon::MC2x2 Jones matrix
    */
-  aocommon::MC2x2 ResponseID(const ElementResponse& element_response,
-                             real_t time, real_t freq,
-                             const vector3r_t& direction, size_t id,
-                             const Options& options = {}) {
+  void ResponseID(aocommon::MC2x2* result,
+                  const ElementResponse& element_response, double time,
+                  const std::span<const double>& freqs,
+                  const vector3r_t& direction, size_t id,
+                  const Options& options = {}) {
     // Transform direction and directions in options to local coordinatesystem
     vector3r_t local_direction = TransformToLocalDirection(direction);
     Options local_options;
-    local_options.freq0 = options.freq0;
+    local_options.reference_freqs = options.reference_freqs;
     local_options.station0 = TransformToLocalDirection(options.station0);
     local_options.tile0 = TransformToLocalDirection(options.tile0);
     local_options.rotate = options.rotate;
     local_options.east = TransformToLocalDirection(options.east);
     local_options.north = TransformToLocalDirection(options.north);
-    return LocalResponse(element_response, time, freq, local_direction, id,
-                         local_options);
+    LocalResponse(result, element_response, time, freqs, local_direction, id,
+                  local_options);
   }
 
   /**
@@ -77,30 +71,34 @@ class Element : public Antenna {
    * @param options
    * @return aocommon::MC2x2
    */
-  virtual aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                        real_t time, real_t freq,
-                                        const vector3r_t& direction, size_t id,
-                                        const Options& options) const;
+  virtual void LocalResponse(aocommon::MC2x2* result,
+                             const ElementResponse& element_response,
+                             double time, const std::span<const double>& freqs,
+                             const vector3r_t& direction, size_t id,
+                             const Options& options) const;
 
   /**
    * @brief The array factor for a single element is unity.
    */
-  aocommon::MC2x2Diag ArrayFactor(
-      [[maybe_unused]] real_t time, [[maybe_unused]] real_t freq,
+  void ArrayFactor(
+      aocommon::MC2x2Diag* result, [[maybe_unused]] double time,
+      const std::span<const double>& freqs,
       [[maybe_unused]] const vector3r_t& direction,
       [[maybe_unused]] const Options& options) const final override {
-    return aocommon::MC2x2Diag::Unity();
+    std::fill_n(result, freqs.size(), aocommon::MC2x2Diag::Unity());
   };
 
- protected:
-  aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                real_t time, real_t freq,
-                                const vector3r_t& direction,
-                                const Options& options) const override {
-    return LocalResponse(element_response, time, freq, direction, id_, options);
+ private:
+  void LocalResponse(aocommon::MC2x2* result,
+                     const ElementResponse& element_response, double time,
+                     const std::span<const double>& freqs,
+                     const vector3r_t& direction,
+                     const Options& options) const override {
+    LocalResponse(result, element_response, time, freqs, direction, id_,
+                  options);
   };
 
-  int id_;
+  size_t id_;
 };
 }  // namespace everybeam
 

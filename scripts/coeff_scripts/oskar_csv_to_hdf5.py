@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import argparse
-import os
-import scipy.io as sio
-import os.path
-import numpy as np
-import h5py
-from tqdm import tqdm
-from glob import glob
 import csv
+import os
+import os.path
+from glob import glob
+
+import h5py
+import numpy as np
+import scipy.io as sio
+from tqdm import tqdm
 
 # Parse command-line arguments
 parser = argparse.ArgumentParser()

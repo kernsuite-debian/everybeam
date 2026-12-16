@@ -18,25 +18,28 @@ class Lane;
 
 namespace everybeam {
 namespace griddedresponse {
-class [[gnu::visibility("default")]] PhasedArrayGrid
-    : public GriddedResponse,
-      protected PhasedArrayResponse {
+class PhasedArrayGrid : public GriddedResponse {
  public:
-  PhasedArrayGrid(const telescope::Telescope* telescope_ptr,
+  PhasedArrayGrid(const telescope::PhasedArray& phased_array,
                   const aocommon::CoordinateSystem& coordinate_system);
 
-  void Response(BeamMode beam_mode, std::complex<float> * buffer, double time,
-                double frequency, size_t station_idx, size_t field_id)
-      final override;
+  void Response(BeamMode beam_mode, std::complex<float>* buffer, double time,
+                double frequency, size_t station_idx,
+                size_t field_id) final override;
 
-  void ResponseAllStations(BeamMode beam_mode, std::complex<float> * buffer,
-                           double time, double frequency, size_t field_id)
-      override;
+  void ResponseAllStations(BeamMode beam_mode, std::complex<float>* buffer,
+                           double time, double frequency,
+                           size_t field_id) override;
 
  private:
+  PhasedArrayResponse phased_array_response_;
+
   vector3r_t l_vector_itrf_;
   vector3r_t m_vector_itrf_;
   vector3r_t n_vector_itrf_;
+
+  vector3r_t ncp_;  /// NCP value for the current time.
+
   std::vector<aocommon::MC2x2F> inverse_central_gain_;
 
   std::vector<std::thread> threads_;

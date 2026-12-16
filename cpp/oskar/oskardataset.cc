@@ -90,7 +90,7 @@ Dataset::Dataset(H5::H5File& h5_file, const unsigned int freq) {
   dataset.read(data_.data(), data_type, dataspace);
 }
 
-const oskar::Double4C* Dataset::GetAlphaPtr(const unsigned int element) const {
+const Double4C* Dataset::GetAlphaPtr(const unsigned int element) const {
   assert(element < GetNrElements());
   return data_.data() + element * nr_coeffs_;
 }

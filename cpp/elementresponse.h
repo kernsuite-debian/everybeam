@@ -36,13 +36,16 @@ enum class ElementResponseModel {
   kSkaMidAnalytical = 6,
   kAartfaacInner = 7,
   kAartfaacOuter = 8,
-  kLwa = 9
+  kLwa = 9,
+  kOSKARDipoleCos = 10,
+  kSkaLowFeko = 11,
+  kGriddedEep = 12,
 };
 
-[[gnu::visibility("default")]] std::ostream& operator<<(
-    std::ostream& os, ElementResponseModel model);
+EVERYBEAM_VISIBLE std::ostream& operator<<(std::ostream& os,
+                                           ElementResponseModel model);
 
-[[gnu::visibility("default")]] ElementResponseModel
+EVERYBEAM_VISIBLE ElementResponseModel
 ElementResponseModelFromString(const std::string& element_response);
 
 /**
@@ -53,7 +56,7 @@ ElementResponseModelFromString(const std::string& element_response);
  * LobesElementResponseFixedDirection stores a pointer to the wrapped class,
  * which is already owned elsewhere (typically by Station).
  */
-class [[gnu::visibility("default")]] ElementResponse
+class EVERYBEAM_VISIBLE ElementResponse
     : public std::enable_shared_from_this<ElementResponse> {
  public:
   virtual ~ElementResponse() {}
@@ -82,8 +85,8 @@ class [[gnu::visibility("default")]] ElementResponse
    * @param phi Angle in the xy-plane wrt. x-axis  (rad)
    * @return A 2x2 array containing the Jones matrix.
    */
-  virtual aocommon::MC2x2 Response(double freq, double theta, double phi)
-      const = 0;
+  virtual aocommon::MC2x2 Response(double freq, double theta,
+                                   double phi) const = 0;
 
   /**
    * @brief Virtual implementation of Response method
@@ -100,8 +103,7 @@ class [[gnu::visibility("default")]] ElementResponse
   }
 
   static std::shared_ptr<const ElementResponse> GetInstance(
-      ElementResponseModel model, const std::string& name,
-      const Options& options);
+      const Options& options, const std::string& name);
 
  protected:
   /**

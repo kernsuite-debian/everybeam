@@ -1,3 +1,0 @@
-Random123 1.08
-
-Modified to remove warnings when compiling in C90 mode.

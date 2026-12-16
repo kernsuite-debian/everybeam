@@ -7,11 +7,12 @@
 #ifndef EVERYBEAM_TELESCOPE_MWA_H_
 #define EVERYBEAM_TELESCOPE_MWA_H_
 
-#include "telescope.h"
+#include <array>
 
 #include <casacore/measures/Measures/MPosition.h>
+#include <casacore/ms/MeasurementSets/MeasurementSet.h>
 
-#include <array>
+#include "telescope.h"
 
 namespace everybeam {
 
@@ -25,7 +26,9 @@ class PointResponse;
 
 namespace telescope {
 
-class [[gnu::visibility("default")]] MWA final : public Telescope {
+// MWA is part of the public API, since DP3 does a dynamic cast to it for
+// determining if the telescope is homeogeneous.
+class EVERYBEAM_PUBLIC_API MWA final : public Telescope {
  public:
   /**
    * @brief Construct a new MWA object
@@ -39,10 +42,15 @@ class [[gnu::visibility("default")]] MWA final : public Telescope {
   std::unique_ptr<griddedresponse::GriddedResponse> GetGriddedResponse(
       const aocommon::CoordinateSystem& coordinate_system) const override;
 
-  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(double time)
-      const override;
+  std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
+      double time) const override;
 
-  casacore::MPosition GetArrayPosition() const { return array_position_; }
+  bool IsHomogeneous() const override { return true; };
+
+  casacore::MPosition GetArrayPosition() const {
+    // Construct from MVPosition so there are no shared frames
+    return casacore::MPosition(array_position_.getValue());
+  }
   const std::array<double, 16>& GetDelays() const { return delays_; }
 
  private:

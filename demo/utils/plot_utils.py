@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import glob
+
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 from astropy.io import fits
-
-import matplotlib
 
 matplotlib.use("Agg")
 

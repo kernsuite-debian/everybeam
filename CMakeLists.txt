@@ -3,11 +3,13 @@
 
 #------------------------------------------------------------------------------
 # Top level CMakeLists.txt file for EveryBeam
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.15)
+
+include(CheckFunctionExists)
 
 #------------------------------------------------------------------------------
 # Set version name and project number
-set(EVERYBEAM_VERSION 0.5.3)
+set(EVERYBEAM_VERSION 0.9.1) # Keep in sync with `pyproject.toml` file
 if(EVERYBEAM_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
   set(EVERYBEAM_VERSION_MAJOR "${CMAKE_MATCH_1}")
   set(EVERYBEAM_VERSION_MINOR "${CMAKE_MATCH_2}")
@@ -17,23 +19,139 @@ else()
     FATAL_ERROR "Failed to parse EVERYBEAM_VERSION='${EVERYBEAM_VERSION}'")
 endif()
 
-project(EveryBeam VERSION ${EVERYBEAM_VERSION})
+project(
+  EveryBeam
+  VERSION ${EVERYBEAM_VERSION}
+  LANGUAGES CXX)
+
+# CMake versions less than 3.17 do not support CMAKE_MESSAGE_LOG_LEVEL
+# Fake it here to silence unwanted output
+if(CMAKE_VERSION VERSION_LESS "3.17")
+  function(message)
+    if(ARGC EQUAL 0)
+      return()
+    endif()
+    if(CMAKE_MESSAGE_LOG_LEVEL STREQUAL "ERROR")
+      if((NOT ARGV0 STREQUAL "FATAL_ERROR") AND (NOT ARGV0 STREQUAL "SEND_ERROR"
+                                                ))
+        return()
+      endif()
+    endif()
+    _message(${ARGN})
+  endfunction()
+endif()
+
+# An empty CMAKE_BUILD_TYPE results in an incomplete installation of
+# ska-sdp-func, added to the project through FetchContent().
+# Running cmake again after a 'make install' will result in an error due
+# to this incomplete installation being found in the CMAKE_INSTALL_PREFIX
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+  message(STATUS "Setting CMAKE_BUILD_TYPE to ${CMAKE_BUILD_TYPE}")
+endif()
 
 option(BUILD_WITH_PYTHON "Build python bindings" OFF)
 option(BUILD_APT_PACKAGES "Build apt package" OFF)
 option(BUILD_TESTING "Build tests" OFF)
 option(DOWNLOAD_LOBES "Download and install LOBEs coefficient files" OFF)
 option(DOWNLOAD_LWA "Download and install OVRO-LWA coefficient file" OFF)
+option(PORTABLE "Build portable binaries (with slightly decreased performance)"
+       OFF)
 
 string(TOLOWER ${CMAKE_PROJECT_NAME} projectname)
 
+# When the software is built with, e.g., `pip` or `build`, `scikit-build-core`
+# controls the build, and software will be installed in `site-packages`. In
+# this case we do not want to install libraries in `lib`, but instead follow
+# the convention of installing libraries in a directory `<package>.libs`.
+if(SKBUILD)
+  set(INSTALL_LIBDIR everybeam.libs)
+else()
+  set(INSTALL_LIBDIR lib)
+endif()
+
 # Set the path to CMake modules
 set(CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/CMake)
-include(ExternalProject)
+
+# Hide internal symbols. Hide C symbols, too, since ska-sdp-func contains C.
+set(CMAKE_C_VISIBILITY_PRESET "hidden")
+set(CMAKE_CXX_VISIBILITY_PRESET "hidden")
+
+# Build an ska-sdp-func library, for inclusion into EveryBeam.
+include(FetchContent)
+message(STATUS "Fetching and configuring ska-sdp-func")
+
+# Disable CUDA support for ska-sdp-func, since it may cause compilation errors
+# if CUDA is found. Currently, EveryBeam does not use any CUDA functions.
+set(FIND_CUDA
+    OFF
+    CACHE INTERNAL "")
+
+set(SKA_SDP_FUNC_REPO "https://gitlab.com/ska-telescope/sdp/ska-sdp-func.git")
+set(SKA_SDP_FUNC_TAG "7f691cb376883c234383712c206b1ac8a7a3e58f")
+
+# CMake < 3.28 does not support the EXCLUDE_FROM_ALL option in
+# FetchContent_Declare. Instead, patch ska-sdp-func manually.
+if(CMAKE_VERSION VERSION_LESS "3.28")
+
+  # This empty function allows replacing install() calls by do_nothing() calls
+  # in the ska-sdp-func CMakeLists.txt file. See the PATCH_COMMAND below.
+  function(do_nothing)
+
+  endfunction()
+
+  FetchContent_Declare(
+    ska_sdp_func
+    GIT_REPOSITORY ${SKA_SDP_FUNC_REPO}
+    GIT_TAG ${SKA_SDP_FUNC_TAG}
+    PATCH_COMMAND
+      # Turn the ska-sdp-func library from a shared library into an 'OBJECT'
+      # library. See the code for CMake >= 3.28, below.
+      #
+      # Also, replace all install() calls by do_nothing() calls, since
+      # ska-sdp-func should not install anything when installing EveryBeam.
+      sed -i -e
+      "s=\\\\(add_library(.{PROJECT_NAME}\\\\) \\\\$=\\\\1 OBJECT $=g" -e
+      "s=^install(=do_nothing(=g" CMakeLists.txt)
+
+else() # CMake >= 3.28
+
+  FetchContent_Declare(
+    ska_sdp_func
+    GIT_REPOSITORY ${SKA_SDP_FUNC_REPO}
+    GIT_TAG ${SKA_SDP_FUNC_TAG}
+    EXCLUDE_FROM_ALL # Do not install ska-sdp-func when installing EveryBeam.
+    PATCH_COMMAND
+      # Turn the ska-sdp-func library from a shared library into an 'OBJECT'
+      # library. Bundling ska-sdp-func statically this way avoids conflicts with
+      # other ska-sdp-func library installations.
+      # Since EveryBeam only uses few functions from ska-sdp-func (for OSKAR),
+      # the overhead of including these objects in EveryBeam is minimal.
+      #
+      # In the command, replace \ by \\\\ since CMake first copies the string to
+      # an ExternalProject_Add command in another CMakeLists.txt file, and the
+      # command needs \\ escapes at that point.
+      sed -i -e
+      "s=\\\\(add_library(.{PROJECT_NAME}\\\\) \\\\$=\\\\1 OBJECT $=g"
+      CMakeLists.txt)
+
+endif()
+FetchContent_MakeAvailable(ska_sdp_func)
+message(STATUS "Finished configuring ska-sdp-func")
 
 # Configure directory for data files
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -Wall")
-set(CMAKE_CXX_VISIBILITY_PRESET "hidden")
+add_compile_options(
+  -O3
+  -Wall
+  -Wnon-virtual-dtor
+  -Wzero-as-null-pointer-constant
+  -Wduplicated-branches
+  -Wundef
+  -Wvla
+  -Wpointer-arith
+  -Wextra
+  -Wno-unused-parameter)
+
 string(APPEND CMAKE_SHARED_LINKER_FLAGS " -Wl,--no-undefined")
 # Note: Use type `STRING` here, instead of `PATH`. Because, if the user
 # specified a _relative_ path on the command-line without specifying the type
@@ -43,11 +161,23 @@ set(EVERYBEAM_DATADIR
     "share/${projectname}"
     CACHE STRING "EveryBeam data directory")
 if(IS_ABSOLUTE ${EVERYBEAM_DATADIR})
-  set(EVERYBEAM_FULL_DATADIR "${EVERYBEAM_DATADIR}")
+  set(EVERYBEAM_ABSOLUTE_DATADIR "${EVERYBEAM_DATADIR}")
 else()
-  set(EVERYBEAM_FULL_DATADIR "${CMAKE_INSTALL_PREFIX}/${EVERYBEAM_DATADIR}")
+  set(EVERYBEAM_ABSOLUTE_DATADIR "${CMAKE_INSTALL_PREFIX}/${EVERYBEAM_DATADIR}")
 endif()
-message("Storing data in: " ${EVERYBEAM_FULL_DATADIR})
+
+# When the software is built with, e.g., `pip` or `build`, `scikit-build-core`
+# controls the build. In this case we need to follow the naming convention in
+# PEP-491 for the data directory, otherwise the data files will not be
+# installed in the right directory when the python wheel is unpacked.
+if(SKBUILD)
+  # Following naming convention of data directory in PEP 491
+  set(EVERYBEAM_INSTALL_DATADIR
+      "${projectname}-${EVERYBEAM_VERSION}.data/data/share/${projectname}")
+else()
+  set(EVERYBEAM_INSTALL_DATADIR ${EVERYBEAM_DATADIR})
+endif()
+message("Installing data files in: ${EVERYBEAM_INSTALL_DATADIR}")
 
 # Find and include git submodules
 find_package(Git QUIET)
@@ -70,60 +200,73 @@ if(GIT_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
   endif()
 endif()
 
-# Include aocommon/eigen3/pybind11 headers
-include_directories("${CMAKE_SOURCE_DIR}/external/aocommon/include")
-include_directories(SYSTEM "${CMAKE_SOURCE_DIR}/external/eigen")
-# Find python with cmake to convince pybind11 to use right python path
-# This can go when we're using CMake >= 3.12:
-# https://pybind11.readthedocs.io/en/stable/compiling.html#findpython-mode
-find_package(PythonInterp 3)
-add_subdirectory("${CMAKE_SOURCE_DIR}/external/pybind11")
-include_directories(SYSTEM ${pybind11_INCLUDE_DIRS})
+# Include logic that selects the target CPU for compilation
+# User may optionally set `TARGET_CPU` if `PORTABLE=OFF`
+include(external/aocommon/CMake/SetTargetCPU.cmake)
 
-# Include schaapcommon
+# Include aocommon headers globally: They're used in many headers and are
+# therefore part of the EveryBeam public API.
+set(AOCOMMON_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/external/aocommon/include")
+include_directories(${AOCOMMON_INCLUDE_DIR})
+
+# Include schaapcommon, which also fetches the specified XTensor libraries.
+set(XTENSOR_LIBRARIES xtl xtensor xtensor-blas xtensor-fftw)
+if(BUILD_TESTING)
+  set(SCHAAPCOMMON_MODULES h5parm threading)
+else()
+  set(SCHAAPCOMMON_MODULES h5parm)
+endif()
 add_subdirectory("${CMAKE_SOURCE_DIR}/external/schaapcommon")
-include_directories("${CMAKE_SOURCE_DIR}/external/schaapcommon/include")
-
-# Include oskar beam utils
-add_subdirectory("${CMAKE_SOURCE_DIR}/external/oskar/oskar/beam_utils")
 
 # Find and include HDF5
 find_package(
   HDF5
-  COMPONENTS C CXX
+  COMPONENTS CXX
   REQUIRED)
 add_definitions(${HDF5_DEFINITIONS} -DH5_USE_110_API)
-include_directories(SYSTEM ${HDF5_INCLUDE_DIRS})
 
 find_package(Threads REQUIRED)
 
 # Find and include Casacore
+# Ignore version errors when building ReadTheDocs documentation.
 set(CASACORE_MAKE_REQUIRED_EXTERNALS_OPTIONAL TRUE)
-find_package(Casacore REQUIRED COMPONENTS casa ms tables measures fits)
-include_directories(SYSTEM ${CASACORE_INCLUDE_DIRS})
+find_package(Casacore REQUIRED COMPONENTS casa ms tables measures)
+if(CASACORE_VERSION VERSION_LESS "3.6" AND NOT DEFINED ENV{READTHEDOCS})
+  message(
+    FATAL_ERROR
+      "This version of EveryBeam requires at least version 3.6 of Casacore (version found: ${CASACORE_VERSION})."
+  )
+endif()
 
-# Fetch XTensor and related libraries.
-set(XTENSOR_LIBRARIES xtl xtensor xtensor-blas xtensor-fftw)
-include(external/aocommon/CMake/FetchXTensor.cmake)
-
-# Find and include Boost headers (boost::math required for MWA beam)
-find_package(Boost REQUIRED)
-include_directories(SYSTEM ${Boost_INCLUDE_DIRS})
+# Find and include Boost headers. EveryBeam uses:
+# - boost::math, for MWA beam
+# - boost::date_time, which is header-only since Boost 1.73.
+#   (Using 'COMPONENTS date_time' no longer works in Boost 1.89)
+find_package(Boost 1.73 REQUIRED)
 
 # Find and include FFTW3 float libraries
-find_package(
-  FFTW3
-  COMPONENTS single
-  REQUIRED)
-include_directories(SYSTEM ${FFTW3_INCLUDE_DIR})
+find_package(FFTW3 REQUIRED COMPONENTS single)
 
 # Find BLAS and LAPACK, needed for everybeam::aterms only
 find_package(BLAS REQUIRED)
 find_package(LAPACK REQUIRED)
 
+# Check if BLAS provides CBLAS functions. If it doesn't, use GSL.
+set(CMAKE_REQUIRED_LIBRARIES ${BLAS_LIBRARIES})
+check_function_exists(cblas_sgemv FOUND_CBLAS_SGEMV)
+unset(CMAKE_REQUIRED_LIBRARIES)
+
+if(NOT FOUND_CBLAS_SGEMV)
+  message(
+    NOTICE
+    "BLAS library (${BLAS_LIBRARIES}) does not include cblas functions. Using GSL instead."
+  )
+  find_package(GSL REQUIRED)
+  list(APPEND BLAS_LIBRARIES GSL::gslcblas)
+endif()
+
 # Find CFITSIO, needed for everybeam::aterms only
 find_package(CFITSIO REQUIRED)
-include_directories(SYSTEM ${CFITSIO_INCLUDE_DIRS})
 
 #------------------------------------------------------------------------------
 # Set CMake and compiler options
@@ -139,9 +282,15 @@ if(POLICY CMP0074)
 endif()
 
 # Set compile options
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
 set(CMAKE_CXX_EXTENSIONS NO)
+
+# An investigation was done to determine if the --ffast-math
+# compiler option was possible in Everybeam. The conclusion
+# was that it was not advisable because of relevant numerical
+# discrepancy. Learn the details at
+# https://jira.skatelescope.org/browse/AST-1502.
 add_compile_options(
   "${OpenMP_CXX_FLAGS}"
   -Wall
@@ -178,16 +327,15 @@ set(CMAKE_SKIP_BUILD_RPATH FALSE)
 # when building, don't use the install RPATH already
 # (but later on when installing)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
-set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
 # add the automatically determined parts of the RPATH
 # which point to directories outside the build tree to the install RPATH
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 # the RPATH to be used when installing, but only if it's not a system directory
 list(FIND CMAKE_PLATFORM_IMPLICIT_LINK_DIRECTORIES
-     "${CMAKE_INSTALL_PREFIX}/lib" isSystemDir)
+     "${CMAKE_INSTALL_PREFIX}/${INSTALL_LIBDIR}" isSystemDir)
 if("${isSystemDir}" STREQUAL "-1")
-  set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
-endif("${isSystemDir}" STREQUAL "-1")
+  set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${INSTALL_LIBDIR}")
+endif()
 
 #------------------------------------------------------------------------------
 # Set up a test_data directory in the build directory.
@@ -204,6 +352,24 @@ if(${CMAKE_VERSION} VERSION_GREATER_EQUAL 3.14) # Required for file(CREATE_LINK)
 else()
   # For older versions, fall back to using the source directory.
   set(DATA_DIR ${CMAKE_SOURCE_DIR}/test_data)
+endif()
+
+# Earlier compile options are not automatically used in try_run(), but they are import because
+# they include things like -march=...
+get_directory_property(AVX_TEST_COMPILE_OPTIONS COMPILE_OPTIONS)
+try_run(
+  AVX_TEST_RUN_RESULT AVX_TEST_COMPILE_RESULT ${CMAKE_BINARY_DIR} SOURCES
+  ${CMAKE_SOURCE_DIR}/CMake/GetUseAvxMatrix.cc
+  COMPILE_DEFINITIONS "-I${AOCOMMON_INCLUDE_DIR} ${AVX_TEST_COMPILE_OPTIONS}"
+  RUN_OUTPUT_VARIABLE COMPILED_WITH_AVX_MATRIX
+  COMPILE_OUTPUT_VARIABLE AVX_TEST_COMPILE_OUTPUT)
+if(NOT AVX_TEST_COMPILE_RESULT)
+  message(
+    FATAL_ERROR
+      "Failed to compile AVX test file GetUseAvxMatrix.cc:\n${AVX_TEST_COMPILE_OUTPUT}"
+  )
+else()
+  message(STATUS "Compiled with AVX matrix = ${COMPILED_WITH_AVX_MATRIX}")
 endif()
 
 #------------------------------------------------------------------------------
@@ -238,6 +404,7 @@ if(BUILD_WITH_PYTHON)
 
   if(BUILD_TESTING)
     add_subdirectory(python/test)
+    add_subdirectory(python/benchmarks)
   endif()
 endif()
 

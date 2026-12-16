@@ -3,10 +3,10 @@
 
 #include "../telescope/lwa.h"
 
-#include "../load.h"
 #include <boost/test/unit_test.hpp>
+
+#include "../load.h"
 #include "config.h"
-#include "../correctionmode.h"
 
 BOOST_AUTO_TEST_SUITE(lwa)
 
@@ -20,11 +20,15 @@ BOOST_AUTO_TEST_CASE(load) {
   // Load LWA Telescope
   everybeam::Options options;
   options.element_response_model = everybeam::ElementResponseModel::kLwa;
+  options.coeff_path = LWA_COEFF_PATH;
   std::unique_ptr<everybeam::telescope::Telescope> telescope =
       everybeam::Load(LWA_MOCK_PATH, options);
 
   // Check that the number of station is correct.
   BOOST_CHECK_EQUAL(telescope->GetNrStations(), size_t{352});
+
+  // Check homegeneity.
+  BOOST_CHECK(!telescope->IsHomogeneous());
 
   // Check that we have an LWA pointer.
   const everybeam::telescope::Lwa* lwa =

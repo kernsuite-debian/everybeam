@@ -11,10 +11,8 @@
 namespace everybeam {
 namespace common {
 /** Speed of light (m/s) */
-constexpr real_t c = 2.99792458e+08;
+constexpr double c = 2.99792458e+08;
 
-/** 0.25*pi */
-constexpr real_t pi_4 = 0.7853981633974483096156608;
 }  // namespace common
 }  // namespace everybeam
 

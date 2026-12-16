@@ -3,17 +3,16 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <aocommon/imagecoordinates.h>
+
+#include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
+
 #include "config.h"
 #include "../load.h"
 #include "../options.h"
 #include "../griddedresponse/skamidgrid.h"
 #include "../pointresponse/skamidpoint.h"
 
-#include <aocommon/imagecoordinates.h>
-
-#include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
-
-using aocommon::CoordinateSystem;
 using everybeam::griddedresponse::GriddedResponse;
 using everybeam::griddedresponse::SkaMidGrid;
 using everybeam::pointresponse::PointResponse;
@@ -35,8 +34,8 @@ const double kDm = kDl;
 const double kShiftL = 0.;
 const double kShiftM = 0.;
 
-CoordinateSystem kCoordSystem = {kWidth, kHeight, kRa,     kDec,
-                                 kDl,    kDm,     kShiftL, kShiftM};
+aocommon::CoordinateSystem kCoordSystem = {kWidth, kHeight, kRa,     kDec,
+                                           kDl,    kDm,     kShiftL, kShiftM};
 
 }  // namespace
 

@@ -1,15 +1,21 @@
-// types.h: Types used in this library.
-//
-// Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
+// Copyright (C) 2026 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#ifndef EVERYBEAM_TYPES_H
-#define EVERYBEAM_TYPES_H
+#ifndef EVERYBEAM_TYPES_H_
+#define EVERYBEAM_TYPES_H_
 
 #include <array>
+#include <complex>
 #include <cstring>
 #include <ostream>
-#include <complex>
+
+// Common define for public API symbols.
+#define EVERYBEAM_PUBLIC_API [[gnu::visibility("default")]]
+
+// There are still some spots where an internal symbol has to be publicly
+// visible. Otherwise errors occur, e.g., when linking the python binary
+// wheel against the main everybeam library. Mark those spots differently.
+#define EVERYBEAM_VISIBLE EVERYBEAM_PUBLIC_API
 
 namespace everybeam {
 
@@ -17,35 +23,22 @@ namespace everybeam {
 template <typename T, size_t N>
 std::ostream& operator<<(std::ostream& out, const std::array<T, N>& obj);
 
-/** Type used for real scalars. */
-typedef double real_t;
-
-/** Type used for complex scalars. */
-typedef std::complex<double> complex_t;
-
 /** Type used for 2-dimensional real vectors. */
-typedef std::array<real_t, 2> vector2r_t;
+typedef std::array<double, 2> vector2r_t;
 
 /** Type used for 3-dimensional real vectors. */
-typedef std::array<real_t, 3> vector3r_t;
-
-/** Type used for 2x2 complex diagonal matrices. */
-typedef std::array<complex_t, 2> diag22c_t;
-
-/** Type used for 2x2 real matrices. */
-typedef std::array<std::array<real_t, 2>, 2> matrix22r_t;
+typedef std::array<double, 3> vector3r_t;
 
 typedef std::array<vector3r_t, 16> TileConfig;
 
 template <typename T, size_t N>
 std::ostream& operator<<(std::ostream& out, const std::array<T, N>& obj) {
-  // print(out, obj.begin(), obj.end());
   out << "[";
   for (auto it : obj) {
     out << it;
     if (it != *obj.rbegin()) out << ", ";
   }
-  out << "]\n";
+  out << "]";
   return out;
 }
 

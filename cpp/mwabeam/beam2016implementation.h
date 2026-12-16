@@ -1,8 +1,8 @@
-// Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
+// Copyright (C) 2026 ASTRON (Netherlands Institute for Radio Astronomy)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#ifndef _GET_FF_H__
-#define _GET_FF_H__
+#ifndef EVERYBEAM_MWABEAM_BEAM2016IMPLEMENTATION_H_
+#define EVERYBEAM_MWABEAM_BEAM2016IMPLEMENTATION_H_
 
 /**
  * C++ implementation of Full Embeded Element beam model for MWA based on
@@ -14,18 +14,16 @@
 #include <complex>
 #include <cstdlib>
 #include <cstring>
-#include <string>
-#include <vector>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <span>
+#include <vector>
 
-#include <boost/math/special_functions/legendre.hpp>
+#include <aocommon/matrix2x2.h>
 
 #include <H5Cpp.h>
-
-#include "factorialtable.h"
-#include "recursivelock.h"
 
 namespace everybeam {
 namespace mwabeam {
@@ -43,8 +41,8 @@ class JonesMatrix {
               double j11_r = 0.00)
       : j00(j00_r, 0), j01(j01_r, 0), j10(j10_r, 0), j11(j11_r, 0) {}
 
-  static void zeros(std::vector<std::vector<JonesMatrix>>& jones, size_t x_size,
-                    size_t y_size);
+  static void zeros(std::vector<std::vector<aocommon::MC2x2>>& jones,
+                    size_t x_size, size_t y_size);
 };
 
 class Beam2016Implementation {
@@ -94,12 +92,12 @@ class Beam2016Implementation {
   //         bZenithNorm     - normalise to zenith (>0) or not (<=0)
   // OUTPUT : Jones matrix (normalised or not - depending on the parameter
   // bZenithNorm )
-  JonesMatrix CalcJones(double az_deg, double za_deg, int freq_hz_param,
-                        bool bZenithNorm = true);
-  JonesMatrix CalcJones(double az_deg, double za_deg, int freq_hz_param,
-                        const double* delays, const double* amps,
-                        RecursiveLock<std::mutex>& lock,
-                        bool bZenithNorm = true);
+  void CalcJones(aocommon::MC2x2* result, double az_deg, double za_deg,
+                 std::span<const double> frequencies, bool bZenithNorm = true);
+  void CalcJones(aocommon::MC2x2* result, double az_deg, double za_deg,
+                 std::span<const double> frequencies, const double* delays,
+                 const double* amps, std::recursive_mutex& lock,
+                 bool bZenithNorm = true);
 
   // Calculation of Jones matrix for an image passed in the arrays azimuth and
   // zenith angles maps. This function calls the single direction one (above)
@@ -114,7 +112,7 @@ class Beam2016Implementation {
   //       2D array of JonesMatrix for each pixel
   void CalcJonesArray(std::vector<std::vector<double>>& azim_arr,
                       std::vector<std::vector<double>>& za_arr,
-                      std::vector<std::vector<JonesMatrix>>& jones,
+                      std::vector<std::vector<aocommon::MC2x2>>& jones,
                       int freq_hz_param, bool bZenithNorm = true);
 
  private:
@@ -186,17 +184,16 @@ class Beam2016Implementation {
   // frequency, delays and amplitudes
   void GetModes(int freq_hz, size_t n_ant, const double* delays,
                 const double* amps, Coefficients& coefsX, Coefficients& coefsY,
-                RecursiveLock<std::mutex>& lock);
+                std::recursive_mutex& lock);
 
   // function calculating all coefficients Q1, Q2, N, M and derived MabsM, Nmax
   // for a given polarisation ("X" or "Y") - perhaps enum should be used here
   double CalcModes(int freq_hz, size_t n_ant, const double* delays,
                    const double* amp, char pol, Coefficients& coefs,
-                   RecursiveLock<std::mutex>& lock);
+                   std::recursive_mutex& lock);
 
   // Calculation of normalisation matrix :
-  JonesMatrix CalcZenithNormMatrix(int freq_hz,
-                                   RecursiveLock<std::mutex>& lock);
+  JonesMatrix CalcZenithNormMatrix(int freq_hz, std::recursive_mutex& lock);
 
   std::map<int, JonesMatrix> _normJonesCache;
 
@@ -215,7 +212,7 @@ class Beam2016Implementation {
   void Read();
 
   const std::vector<std::vector<double>>& GetDataSet(
-      const DataSetIndex& index, RecursiveLock<std::mutex>& lock);
+      const DataSetIndex& index, std::recursive_mutex& lock);
 
   // Read dataset_name from H5 file
   void ReadDataSet(const std::string& dataset_name,
@@ -234,8 +231,6 @@ class Beam2016Implementation {
   std::vector<int> m_freq_list;              // list of simulated frequencies
   std::vector<std::vector<double>> m_Modes;  // data in Modes DataSet
 
-  FactorialTable _factorial;
-
   // Calculations of Legendre polynomials :
   static void lpmv(std::vector<double>& output, int n, double x);
 
@@ -246,7 +241,7 @@ class Beam2016Implementation {
 
   std::map<DataSetIndex, std::vector<std::vector<double>>> _dataSetCache;
 
-  std::mutex mutex_;
+  std::recursive_mutex mutex_;
 };
 }  // namespace mwabeam
 }  // namespace everybeam

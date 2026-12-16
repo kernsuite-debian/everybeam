@@ -9,9 +9,15 @@
 
 #include <H5Cpp.h>
 
-#include <oskar_beam_utils.h>
-
 namespace everybeam {
+
+/// C++ alias of the double4c type. The types should have the same alignment.
+/// TODO in AST-1435
+/// Check if alignment is still needed and possible move this type to the PFL
+struct alignas(4 * sizeof(std::complex<double>)) Double4C {
+  std::complex<double> a, b, c, d;
+};
+
 //! OSKAR dataset
 class Dataset {
  public:
@@ -27,11 +33,10 @@ class Dataset {
   size_t GetNrElements() const { return nr_elements_; };
   size_t GetLMax() const { return l_max_; };
 
-  const oskar::Double4C* GetAlphaPtr(const unsigned int element) const;
+  const Double4C* GetAlphaPtr(const unsigned int element) const;
 
  private:
-  // Using the OSKAR Double4C type ensures correct alignment.
-  std::vector<oskar::Double4C> data_;
+  std::vector<Double4C> data_;
   size_t nr_elements_;
   size_t nr_coeffs_;
   size_t l_max_;

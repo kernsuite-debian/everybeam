@@ -10,6 +10,8 @@
 #include <vector>
 #include <limits>
 
+#include "../common/types.h"
+
 namespace everybeam {
 namespace aterms {
 /**
@@ -33,7 +35,7 @@ class Cache {
   Cache& operator=(const Cache&) = delete;
   Cache& operator=(Cache&&) = default;
 
-  [[gnu::visibility("default")]] static const size_t
+  EVERYBEAM_VISIBLE static const size_t
       kNotFound;  // = std::numeric_limits<size_t>::max();
 
   /**

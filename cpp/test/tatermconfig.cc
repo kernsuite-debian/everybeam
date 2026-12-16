@@ -23,9 +23,7 @@
 #include "load.h"
 #include "aterms/parsetprovider.h"
 
-using casacore::ArrayColumn;
 using casacore::ArrayMeasColumn;
-using casacore::IPosition;
 using casacore::MDirection;
 using casacore::Table;
 
@@ -143,7 +141,7 @@ void GenerateAterms(const casacore::MeasurementSet& ms,
 
   const size_t single_buffer_size =
       system.width * system.height * n_antennas * kAtermMatrixSize;
-  size_t prev_image_index = 0;
+  size_t previous_image_index = 0;
   // Frequency / timesteps are from the MS
   for (size_t freq_index = 0; freq_index < n_channels; ++freq_index) {
     for (size_t time_index = 0; time_index < n_times; ++time_index) {
@@ -155,10 +153,10 @@ void GenerateAterms(const casacore::MeasurementSet& ms,
           start_frequency + freq_index * frequency_step, 0, nullptr);
       if (!is_updated) {
         BOOST_CHECK(time_index > 0);
-        prev_image_index = (time_index - 1) * n_channels + freq_index;
-        std::copy_n(aterm_buffer.data() + prev_image_index * single_buffer_size,
-                    single_buffer_size,
-                    aterm_buffer.data() + image_index * single_buffer_size);
+        previous_image_index = (time_index - 1) * n_channels + freq_index;
+        std::complex<float>* previous_buffer =
+            aterm_buffer.data() + previous_image_index * single_buffer_size;
+        std::copy_n(previous_buffer, single_buffer_size, buffer);
       }
     }
   }
@@ -228,18 +226,14 @@ BOOST_AUTO_TEST_CASE(combine_aterms) {
                  n_channels, n_times, coord_system);
 
   // Combine the aterms generated in the beam-only and diagonal-only modes
-  std::vector<std::complex<float>> aterms_product(aterm_buffer_size);
   for (size_t j = 0; j != aterm_buffer_size; j += kAtermMatrixSize) {
-    aocommon::MC2x2F scratch;
-    aocommon::Matrix2x2::ATimesB(scratch.Data(),
-                                 aterm_buffer_diagonal.data() + j,
-                                 aterm_buffer_beam.data() + j);
-    aocommon::Matrix2x2::Assign(aterms_product.data() + j, scratch.Data());
+    const aocommon::MC2x2F product =
+        aocommon::MC2x2F(aterm_buffer_diagonal.data() + j) *
+        aocommon::MC2x2F(aterm_buffer_beam.data() + j);
+    for (size_t i = 0; i < 4; ++i) {
+      BOOST_CHECK_CLOSE(product.Get(i), aterm_buffer_combined[j + i], 1.0e-4);
+    }
   }
-
-  BOOST_CHECK_EQUAL_COLLECTIONS(aterms_product.begin(), aterms_product.end(),
-                                aterm_buffer_combined.begin(),
-                                aterm_buffer_combined.end());
 }
 
 BOOST_AUTO_TEST_CASE(fourierfit) {

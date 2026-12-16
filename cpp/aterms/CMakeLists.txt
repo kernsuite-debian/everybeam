@@ -23,7 +23,22 @@ add_library(
 set_property(TARGET aterms PROPERTY POSITION_INDEPENDENT_CODE ON)
 
 # Link to XTensor libraries, which are loaded using FetchXTensor.cmake.
-target_link_libraries(aterms xtensor xtl xtensor-blas xtensor-fftw)
+# BLAS and LAPACK are needed for xtensor-blas.
+target_link_libraries(
+  aterms
+  PRIVATE Boost::boost
+          xtensor
+          xtl
+          xtensor-blas
+          xtensor-fftw
+          ${BLAS_LIBRARIES}
+          ${LAPACK_LIBRARIES})
+target_include_directories(
+  aterms SYSTEM PRIVATE ${CASACORE_INCLUDE_DIRS} ${FFTW3_INCLUDE_DIR}
+                        ${CFITSIO_INCLUDE_DIRS})
+target_include_directories(
+  aterms PRIVATE "${CMAKE_BINARY_DIR}"
+                 "${CMAKE_SOURCE_DIR}/external/schaapcommon/include")
 
 install(
   FILES atermconfig.h

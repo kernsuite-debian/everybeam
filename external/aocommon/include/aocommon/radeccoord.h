@@ -14,8 +14,8 @@
 namespace aocommon {
 class RaDecCoord {
  private:
-  static bool isRASeparator(char c) { return c == ':' || c == ' '; }
-  static bool isDecSeparator(char c) { return c == '.' || c == ' '; }
+  static constexpr bool isRASeparator(char c) { return c == ':' || c == ' '; }
+  static constexpr bool isDecSeparator(char c) { return c == '.' || c == ' '; }
 
  public:
   static long double ParseRA(const std::string& str) {
@@ -60,11 +60,9 @@ class RaDecCoord {
       throw std::runtime_error("Could not parse RA '" + str +
                                "' (string contains more tokens than expected)");
     if (sign)
-      return (hrs / 24.0 - mins / (24.0 * 60.0) - secs / (24.0 * 60.0 * 60.0)) *
-             2.0 * M_PIl;
+      return (hrs / 24.0 - mins / (24.0 * 60.0) - secs / (24.0 * 60.0 * 60.0)) * 2.0 * M_PIl;
     else
-      return (hrs / 24.0 + mins / (24.0 * 60.0) + secs / (24.0 * 60.0 * 60.0)) *
-             2.0 * M_PIl;
+      return (hrs / 24.0 + mins / (24.0 * 60.0) + secs / (24.0 * 60.0 * 60.0)) * 2.0 * M_PIl;
   }
 
   static long double ParseDec(const std::string& str) {
@@ -106,16 +104,11 @@ class RaDecCoord {
     } else
       throw std::runtime_error("Missing 'd' or '.' after degrees");
     if (*cstr != 0)
-      throw std::runtime_error(
-          "Could not parse Dec (string contains more tokens than expected)");
+      throw std::runtime_error("Could not parse Dec (string contains more tokens than expected)");
     else if (sign)
-      return (degs / 360.0 - mins / (360.0 * 60.0) -
-              secs / (360.0 * 60.0 * 60.0)) *
-             2.0 * M_PIl;
+      return (degs / 360.0 - mins / (360.0 * 60.0) - secs / (360.0 * 60.0 * 60.0)) * 2.0 * M_PIl;
     else
-      return (degs / 360.0 + mins / (360.0 * 60.0) +
-              secs / (360.0 * 60.0 * 60.0)) *
-             2.0 * M_PIl;
+      return (degs / 360.0 + mins / (360.0 * 60.0) + secs / (360.0 * 60.0 * 60.0)) * 2.0 * M_PIl;
   }
 
   static std::string RAToString(long double ra) {
@@ -127,8 +120,7 @@ class RaDecCoord {
       hrs += 24.0L;
     }
     hrs = (roundl(hrs * partsPerHour) + 0.5) / partsPerHour;
-    int hrsInt = int(floorl(hrs)),
-        minInt = int(floorl(fmodl(hrs, 1.0L) * 60.0L)),
+    int hrsInt = int(floorl(hrs)), minInt = int(floorl(fmodl(hrs, 1.0L) * 60.0L)),
         secInt = int(floorl(fmodl(hrs * 60.0L, 1.0L) * (60.0L))),
         subSecInt = int(floorl(fmodl(hrs * (60.0L * 60.0L), 1.0L) * (1000.0L)));
     s << (char)((hrsInt / 10) + '0') << (char)((hrsInt % 10) + '0') << 'h'
@@ -153,8 +145,7 @@ class RaDecCoord {
       s << '-';
     }
     hrs = (roundl(hrs * partsPerHour) + 0.5) / partsPerHour;
-    int hrsInt = int(floorl(hrs)),
-        minInt = int(floorl(fmodl(hrs, 1.0L) * 60.0L)),
+    int hrsInt = int(floorl(hrs)), minInt = int(floorl(fmodl(hrs, 1.0L) * 60.0L)),
         secInt = int(floorl(fmodl(hrs * 60.0L, 1.0L) * (60.0L))),
         subSecInt = int(floorl(fmodl(hrs * (60.0L * 60.0L), 1.0L) * (1000.0L)));
     s << (char)((hrsInt / 10) + '0') << (char)((hrsInt % 10) + '0') << delimiter
@@ -199,11 +190,9 @@ class RaDecCoord {
       s << '-';
     }
     deg = (round(deg * partsPerDeg) + 0.5L) / partsPerDeg;
-    int degInt = int(floorl(deg)),
-        minInt = int(floorl(fmodl(deg, 1.0L) * 60.0L)),
+    int degInt = int(floorl(deg)), minInt = int(floorl(fmodl(deg, 1.0L) * 60.0L)),
         secInt = int(floorl(fmodl(deg, 1.0L / 60.0L) * (60.0L * 60.0L))),
-        subSecInt = int(floorl(fmodl(deg, 1.0L / 60.0L / 60.0L) *
-                               (60.0L * 60.0L * 1000.0L)));
+        subSecInt = int(floorl(fmodl(deg, 1.0L / 60.0L / 60.0L) * (60.0L * 60.0L * 1000.0L)));
     s << (char)((degInt / 10) + '0') << (char)((degInt % 10) + '0') << 'd'
       << (char)((minInt / 10) + '0') << (char)((minInt % 10) + '0') << 'm'
       << (char)((secInt / 10) + '0') << (char)((secInt % 10) + '0');
@@ -228,11 +217,9 @@ class RaDecCoord {
       s << '-';
     }
     deg = (roundl(deg * partsPerDeg) + 0.5L) / partsPerDeg;
-    int degInt = int(floorl(deg)),
-        minInt = int(floorl(fmodl(deg, 1.0L) * 60.0L)),
+    int degInt = int(floorl(deg)), minInt = int(floorl(fmodl(deg, 1.0L) * 60.0L)),
         secInt = int(floorl(fmodl(deg, 1.0L / 60.0L) * (60.0L * 60.0L))),
-        subSecInt = int(floorl(fmodl(deg, 1.0L / 60.0L / 60.0L) *
-                               (60.0L * 60.0L * 1000.0L)));
+        subSecInt = int(floorl(fmodl(deg, 1.0L / 60.0L / 60.0L) * (60.0L * 60.0L * 1000.0L)));
     s << (char)((degInt / 10) + '0') << (char)((degInt % 10) + '0') << delimiter
       << (char)((minInt / 10) + '0') << (char)((minInt % 10) + '0') << delimiter
       << (char)((secInt / 10) + '0') << (char)((secInt % 10) + '0');

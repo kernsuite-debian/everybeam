@@ -6,16 +6,16 @@
 #ifndef EVERYBEAM_TELESCOPE_TELESCOPE_H_
 #define EVERYBEAM_TELESCOPE_TELESCOPE_H_
 
-#include <cassert>
+#include <limits>
 #include <memory>
-#include <vector>
-
-#include <casacore/ms/MeasurementSets/MeasurementSet.h>
-#include <casacore/ms/MeasurementSets/MSAntennaColumns.h>
 
 #include <aocommon/coordinatesystem.h>
 
 #include "../options.h"
+
+// This checks if compiler options are set consistently. It is placed in
+// telescope.h because this file is always included (e.g. by DP3 and WSClean).
+#include "../checkavx.h"
 
 namespace everybeam {
 
@@ -55,9 +55,20 @@ class Telescope {
   virtual std::unique_ptr<pointresponse::PointResponse> GetPointResponse(
       double time) const = 0;
 
+  /**
+   * @return Whether the telescope is homogeneous (all stations identical).
+   */
+  virtual bool IsHomogeneous() const { return false; };
+
   bool GetIsTimeRelevant() const { return is_time_relevant_; };
-  std::size_t GetNrStations() const { return nstations_; };
+  std::size_t GetNrStations() const { return n_stations_; };
   Options GetOptions() const { return options_; };
+
+  void SetTime(double time) {
+    // Only store time. This function is only there for backward compatibility.
+    time_ = time;
+  };
+  double GetTime(double time) { return time_; };
 
  protected:
   /**
@@ -66,19 +77,20 @@ class Telescope {
    * @param ms MeasurementSet
    * @param options telescope options
    */
-  Telescope(const casacore::MeasurementSet& ms, const Options& options)
-      : nstations_(ms.antenna().nrow()), options_(options){};
+  Telescope(std::size_t n_stations, const Options& options)
+      : n_stations_(n_stations), options_(options){};
 
   void SetIsTimeRelevant(bool is_time_relevant) {
     is_time_relevant_ = is_time_relevant;
   };
 
-  std::size_t nstations_;
-  Options options_;
-
  private:
+  std::size_t n_stations_;
+  Options options_;
   bool is_time_relevant_ = true;
+  double time_ = std::numeric_limits<double>::min();
 };
+
 }  // namespace telescope
 }  // namespace everybeam
 

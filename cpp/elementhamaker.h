@@ -28,34 +28,30 @@ class ElementHamaker final : public Element {
    * @param element_response ElementResponseModel
    * @param id
    */
-  ElementHamaker(const CoordinateSystem& coordinate_system, int id)
-      : Element(coordinate_system, id) {}
-
-  std::shared_ptr<Antenna> Clone() const override;
+  ElementHamaker(const StationCoordinateSystem& coordinate_system, size_t id,
+                 bool enable_x = true, bool enable_y = true)
+      : Element(coordinate_system, id, enable_x, enable_y) {}
 
   /**
    * @brief This override avoids a number of redundant coordinate
    * transformations compared to the parent implementation.
    */
-  aocommon::MC2x2 Response(const ElementResponse& element_response, real_t time,
-                           real_t freq, const vector3r_t& direction,
-                           const Options& options) const override {
+  void Response(aocommon::MC2x2* result,
+                const ElementResponse& element_response, double time,
+                const std::span<const double>& freqs,
+                const vector3r_t& direction,
+                const Options& options) const override {
     // The only transform that is needed is hard-coded in LocalResponse
-    return LocalResponse(element_response, time, freq, direction, options);
+    LocalResponse(result, element_response, time, freqs, direction,
+                  GetElementID(), options);
   }
 
-  aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                real_t time, real_t freq,
-                                const vector3r_t& direction, size_t id,
-                                const Options& options) const override;
-
  private:
-  aocommon::MC2x2 LocalResponse(const ElementResponse& element_response,
-                                real_t time, real_t freq,
-                                const vector3r_t& direction,
-                                const Options& options) const override {
-    return LocalResponse(element_response, time, freq, direction, id_, options);
-  };
+  void LocalResponse(aocommon::MC2x2* result,
+                     const ElementResponse& element_response, double time,
+                     const std::span<const double>& freqs,
+                     const vector3r_t& direction, size_t id,
+                     const Options& options) const override;
 };
 }  // namespace everybeam
 
